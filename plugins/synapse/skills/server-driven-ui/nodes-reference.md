@@ -1,287 +1,190 @@
-# Node Types Reference
+# Node Types Reference (Schema v8)
 
-## Base Fields (all nodes)
+## Base Fields (every `UINode`)
 
-| Field | Type | Description |
-|-------|------|-------------|
-| `id` | `String?` | Optional node identifier |
-| `modifier` | `UIModifier?` | Styling/layout modifiers |
-| `visibility` | `UIVisibility?` | Rendering visibility control |
+| Field | JSON Key | Type | Default | Description |
+|-------|----------|------|---------|-------------|
+| `id` | `"id"` | `String?` | `null` | Optional identifier / Compose key / fallback state key |
+| `modifier` | `"modifier"` | `UIModifier?` | `null` | Styling, layout, padding, scroll, click, and semantics modifiers |
+| `visibility` | `"visibility"` | `UIVisibility?` | `null` | Static visibility: `Visible`, `Invisible`, `Gone` |
+| `whenCondition` | `"when"` | `DataExpr?` | `null` | Inline reactive visibility expression. When falsy, the node is omitted (like `Gone`). Prefer this over a `Conditional` with no `elseNode`. |
 
 ---
 
 ## Layout Nodes
 
-| Type | Maps to | Key fields |
-|------|---------|-----------|
-| `Column` | Compose `Column` | `children`, `verticalArrangement`, `horizontalAlignment`, `spacing` (Float?, dp between children; the least gap under a `Space*` arrangement) |
-| `Row` | Compose `Row` | `children`, `horizontalArrangement`, `verticalAlignment`, `spacing` (Float?, as on `Column`) |
-| `Box` | Compose `Box` | `children`, `contentAlignment` |
-| `LazyColumn` | Compose `LazyColumn` | `children`, `verticalArrangement`, `spacing` (Float?, dp between items, including each row a `Section` child draws) |
-| `LazyRow` | Compose `LazyRow` | `children`, `horizontalArrangement`, `verticalAlignment`, `spacing` (Float?) |
-| `LazyGrid` | Compose `LazyVerticalGrid` | `columns` (Int, default 2), `children`, `verticalArrangement`, `horizontalArrangement`, `spacing` (Float?, between rows and between columns) |
-| `Spacer` | Compose `Spacer` | (modifier only) |
-| `Card` | Surface container; children stack like a `Box`, so wrap several in a `Column`. With `bind` and `value` it is an option of a single choice, drawn by `SelectableCard` | `children`, `actionId`, `bind` (String?, string state key), `value` (String?, templates; stored under `bind` on tap) |
-| `Expandable` | Collapsible section | `header` (UINode, required), `content` (List\<UINode\>), `initiallyExpanded` (Boolean), `bind` |
+| Type | Key Fields (with defaults) | Notes |
+|------|----------------------------|-------|
+| `Column` | `children`, `verticalArrangement`, `horizontalAlignment`, `spacing: Float?` | Supports `modifier.verticalScroll = true` and child `modifier.weight` |
+| `Row` | `children`, `horizontalArrangement`, `verticalAlignment`, `spacing: Float?` | Supports `modifier.horizontalScroll = true` and child `modifier.weight` |
+| `FlowRow` | `children`, `horizontalArrangement`, `spacing: Float?`, `crossAxisSpacing: Float?` (defaults to `spacing`) | Wrapping horizontal layout for tag clouds, badges, action pills |
+| `Box` | `children`, `contentAlignment` | Stacking overlay layout |
+| `LazyColumn` | `children`, `verticalArrangement`, `spacing`, `dataSource`, `itemTemplate`, `filter: DataExpr?`, `limit: Int?`, `groupBy`, `groupHeader`, `stickyHeaders: Boolean = false`, `searchKey`, `searchFields` | Scrollable vertical list; `groupHeader` reads `{{group.key}}` / `{{group.count}}` (or `{{item.group.*}}`) |
+| `LazyRow` | `children`, `horizontalArrangement`, `verticalAlignment`, `spacing`, `dataSource`, `itemTemplate`, `filter: DataExpr?`, `limit: Int?`, `searchKey`, `searchFields` | Scrollable horizontal list |
+| `LazyGrid` | `columns: Int = 2` (`1..12`), `children`, `verticalArrangement`, `horizontalArrangement`, `spacing`, `dataSource`, `itemTemplate`, `filter: DataExpr?`, `limit: Int?`, `searchKey`, `searchFields` | Scrollable vertical grid |
+| `HorizontalPager` | `children`, `dataSource`, `itemTemplate`, `filter: DataExpr?`, `limit: Int?`, `showIndicator: Boolean = true`, `bind: String?` (`long` 0-based index), `spacing: Float?` | Horizontal swipeable pager with optional dot indicator |
+| `Spacer` | *(modifier only)* | Use `{"height": 16}` or `{"weight": 1}` |
+| `Card` | `children`, `layout: UICardLayout = Column`, `spacing: Float?`, `actionId`, `actionArgs: Map<String, DataExpr>?`, `bind`, `value` (templates) | **Defaults to vertical full-width `Column`** (no inner `Column` needed; supports child `weight`). Set `"layout": "Stack"` for overlays. With `bind` + `value`, renders `SelectableCard`. |
+| `Expandable` | `header: UINode` (req), `children: List<UINode> = []`, `initiallyExpanded: Boolean = false`, `bind` | Collapsible section (uses `children`, NOT `content`) |
 
 ---
 
 ## Content Nodes
 
-| Type | Key fields |
-|------|-----------|
-| `Text` | `content` (templates), `style` (UITypographyToken), `textFormat` (UITextFormat), `conditionalTextFormat` (Map\<String, UITextFormat\>), `actionId`, `maxLines` |
-| `MoneyText` | `amount` (Long, minor units), `currency` (ISO 4217, matched ignoring case; one of NGN, GBP, USD, EUR, JPY, CHF, CAD, AUD, NZD, CNY, HKD, any other draws nothing and is reported through `onNodeRenderError`), `style`, `textFormat` (UITextFormat), `bind` |
-| `Image` | `url` (templates; blank draws a skeleton-coloured placeholder of the node's size), `contentDescription` (templates), `actionId`, `contentScale` (UIContentScale?, `Fit` by default) |
-| `Icon` | `name` (UIIcon?: a bundled glyph that draws offline and wins over `url`; schema version 5), `size` (Float?: the glyph's side in dp, 24 by default), `intent` (UITextIntent?: the glyph's colour), `container` (UIIconContainer?: `Circle` or `Rounded`, a backing 1.75 times the glyph filled with the intent's surface colour, `Emphasis` by default), `url`, `adaptive` (Boolean: tint a remote icon with the surrounding content colour, `element.primary` by default), `actionId` |
-| `RichText` | `content` (markdown, templates), `style` (UITypographyToken) |
+| Type | Key Fields (with defaults) |
+|------|----------------------------|
+| `Text` | `content` (templates), `style: UITypographyToken?`, `textFormat: UITextFormat?`, `conditionalFormats: List<UIConditionalTextFormat>?` (`[{"when": DataExpr, "format": UITextFormat}]`, first true wins), `conditionalTextFormat: Map<String, UITextFormat>?`, `actionId`, `actionArgs`, `maxLines: Int?` |
+| `MoneyText` | `amount: Long = 0` (minor units), `currency: String = "GBP"` (supported: `NGN`, `GBP`, `USD`, `EUR`, `JPY`, `CHF`, `CAD`, `AUD`, `NZD`, `CNY`, `HKD`), `style`, `textFormat`, `bind` (read-only `long` / `item.*` / `record.*`) |
+| `Image` | `url` (templates; blank draws skeleton placeholder), `contentDescription` (templates), `actionId`, `actionArgs`, `contentScale: UIContentScale?` (`Fit` default, `Crop`) |
+| `Icon` | `icon: UIIcon?` (bundled glyph, offline, wins over `url` — **field is `icon`, NOT `name`**), `size: Float?` (default `24`), `intent: UITextIntent?`, `container: UIIconContainer?` (`Circle` / `Rounded`, 1.75x `size`), `url`, `adaptive: Boolean = false`, `actionId`, `actionArgs` |
+| `Skeleton` | `cornerRadius: Float?` (defaults to theme text radius). Shimmer placeholder; defaults to `fillMaxWidth` and `16dp` height when unset in `modifier`. |
+| `RichText` | `content` (Markdown + templates), `style: UITypographyToken?`. Supports `#`–`####` headings, `**bold**` / `__bold__`, `*italic*` / `_italic_`, `***bold italic***`, `~~strike~~`, `` `code` ``, safe links `[text](https://...)` (`https:`, `http:`, `mailto:`, `tel:`), fenced code blocks (` ```lang `), blockquotes (`> `), nested unordered/ordered lists (up to 4 levels), and GFM pipe tables. |
 
 ---
 
-## Button Nodes
+## Button Node (Unified)
 
-Shared fields: `title`, `leadingImageUrl`, `trailingImageUrl`, `state`, `stateCondition`, `loadingCondition`, `actionId`
+Replaces legacy `PrimaryButton`, `OutlineButton`, `SmallButton`, `SmallOutlineButton` (all removed in v8).
 
-| Type | Style |
-|------|-------|
-| `PrimaryButton` | Filled, high-emphasis |
-| `OutlineButton` | Outlined, medium-emphasis |
-| `SmallButton` | Compact filled |
-| `SmallOutlineButton` | Compact outlined |
-
-`UIButtonState`: `Enabled`, `Disabled`, `Loading`
+| Field | Type | Default | Description |
+|-------|------|---------|-------------|
+| `title` | `String` | `""` | Label text (templates) |
+| `variant` | `UIButtonVariant` | `Primary` | `Primary` (filled), `Outline` (bordered), `Ghost` (text/icon) |
+| `size` | `UIButtonSize` | `Default` | `Default` or `Small` |
+| `icon` | `UIIcon?` | `null` | Bundled leading glyph (wins over `leadingImageUrl`) |
+| `leadingImageUrl` | `String?` | `null` | Remote leading icon URL |
+| `trailingImageUrl` | `String?` | `null` | Remote trailing icon URL |
+| `state` | `UIButtonState` | `Enabled` | Static fallback (`Enabled`, `Disabled`, `Loading`) |
+| `stateCondition` | `String?` | `null` | Named condition key enabling/disabling the button |
+| `enabledWhen` | `DataExpr?` | `null` | Inline expression enabling/disabling the button (wins over `stateCondition`/`state`) |
+| `loadingCondition` | `String?` | `null` | Named condition key showing `Loading` spinner |
+| `loadingWhen` | `DataExpr?` | `null` | Inline expression showing `Loading` spinner (highest priority) |
+| `actionId` | `String` | `""` | Action dispatched on tap |
+| `actionArgs` | `Map<String, DataExpr>?` | `null` | Parameters resolved on tap and sent under `_actionArgs` |
+| `confirm` | `UIConfirmation?` | `null` | Inline confirmation dialog shown before dispatching `actionId` |
 
 ---
 
 ## Input Nodes
 
-| Type | Key fields |
-|------|-----------|
-| `TextField` | `label`, `placeholder`, `initialValue`, `isError`, `footerText`, `bind`, `onChangeActionId` |
-| `PasswordField` | Same as TextField |
-| `CurrencyField` | `label`, `placeholder`, `initialAmount` (Long), `currency` (String, default "GBP"; same supported set as `MoneyText`, any other draws nothing and is reported), `bind`, `onChangeActionId` |
-| `SelectionField` | `label`, `placeholder`, `value`, `isError`, `actionId` |
-| `DropdownField` | `label`, `placeholder`, `options` (List\<UISelectionOption\>), `isError`, `footerText`, `bind`, `onChangeActionId` |
-| `TextArea` | `label`, `placeholder`, `initialValue`, `isError`, `footerText`, `bind`, `onChangeActionId`, `minLines` (Int, default 4), `maxLines` (Int, default 4) |
-| `ImagePicker` | `bind`, `placeholder` |
-| `DatePicker` | `label`, `placeholder` (default "Choose a date"), `selectedDate` (Long?), `minDate` (Long?), `maxDate` (Long?), `bind`, `onChangeActionId`. A form field that opens the calendar in a sheet; for a month on the page, use `CalendarView` |
-| `NumberField` | `label`, `placeholder`, `min` (Double?), `max` (Double?), `step` (Double?, default null: on leaving the field the value snaps to the nearest multiple of `step` from `min` or zero, staying in range; see `committedValue`), `decimals` (Int, default 0), `bind`, `onChangeActionId` |
-| `SearchBar` | `placeholder` (default "Search..."), `bind` |
-| `RatingInput` | `maxStars` (Int, default 5), `bind`, `onChangeActionId` |
-| `ChipGroup` | `options` (List\<UISelectionOption\>), `multiSelect` (Boolean), `bind`, `onChangeActionId` |
-| `Slider` | `min` (Float, default 0), `max` (Float, default 1), `step` (Float), `showValue` (Boolean), `label`, `bind`, `onChangeActionId` |
-| `Stepper` | `min` (Int, default 0), `max` (Int, default `Int.MAX_VALUE`), `step` (Int, default 1), `label`, `bind`, `onChangeActionId` |
-| `TimePicker` | `label`, `is24Hour` (Boolean, default true), `bind`, `onChangeActionId` |
-| `Timer` | `label`, `autoStart` (Boolean, default false), `bind` |
+All inputs use `bind` (NEVER `stateKey`) and `onChangeActionId` (NEVER `onValueChangeActionId` etc.). `label`, `placeholder`, and `footerText` support `{{...}}` templates.
 
-**UISelectionOption**: `key` (String), `label` (String)
+| Type | Key Fields (with defaults) |
+|------|----------------------------|
+| `TextField` | `label`, `placeholder = ""`, `initialValue = ""`, `isError = false`, `footerText`, `bind` (`string`), `onChangeActionId` (`value`) |
+| `PasswordField` | Same as `TextField` (obscured text) |
+| `CurrencyField` | `label`, `placeholder = ""`, `initialAmount: Long = 0`, `currency = "GBP"` (same ISO set as `MoneyText`), `bind` (`long`), `onChangeActionId` (`amount`) |
+| `SelectionField` | `label`, `placeholder = ""`, `value = ""` (templates), `isError = false`, `actionId`, `actionArgs` |
+| `DropdownField` | `label`, `placeholder = ""`, `options: List<UISelectionOption> = []`, `optionsRef: String?`, `isError = false`, `footerText`, `bind` (`string`), `onChangeActionId` (`value`) |
+| `TextArea` | Same as `TextField` plus `minLines: Int = 4`, `maxLines: Int = 4` |
+| `NumberField` | `label`, `placeholder = ""`, `min: Double?`, `max: Double?`, `step: Double?`, `decimals: Int = 0` (`0` = `long`, `>0` = `double`), `bind`, `onChangeActionId` (`value`) |
+| `SearchBar` | `placeholder = "Search..."`, `bind` (`string`), `onChangeActionId` (`value`); includes clear button when non-empty |
+| `ImagePicker` | `bind` (`string` URI), `placeholder` |
+| `DatePicker` | `label`, `placeholder = "Choose a date"`, `selectedDate: Long?`, `minDate: Long?`, `maxDate: Long?`, `bind` (`long` epoch ms), `onChangeActionId` (`date`, plus `done = true` on Done) |
+| `TimePicker` | `label`, `is24Hour = true`, `bind` (`"HH:mm"` string), `onChangeActionId` (`hour`, `minute`, `time`) |
+| `RatingInput` | `maxStars: Int = 5` (`1..20`), `bind` (`long`), `onChangeActionId` (`rating`) |
+| `ChipGroup` | `options: List<UISelectionOption> = []`, `optionsRef: String?`, `multiSelect = false` (`true` = `stringList`, `false` = `string`), `bind`, `onChangeActionId` (`selection: List<String>`) |
+| `Slider` | `min: Float = 0`, `max: Float = 1`, `step: Float = 0`, `showValue = false`, `label`, `bind` (`double`), `onChangeActionId` (`value`) |
+| `Stepper` | `min: Int = 0`, `max: Int = Int.MAX_VALUE`, `step: Int = 1`, `label`, `bind` (`long`), `onChangeActionId` (`value`) |
+| `Timer` | `label`, `autoStart = false`, `bind` (`long` elapsed ms) |
+
+`UISelectionOption`: `{"key": "id", "label": "Label"}`. Define shared option lists in `UIScreen.$options` and reference via `"optionsRef"`.
 
 ---
 
-## Toggle / Progress Nodes
+## Toggle & Progress Nodes
 
-| Type | Key fields |
-|------|-----------|
-| `Checkbox` | `label` (templates), `bind`, `onChangeActionId` |
-| `RadioGroup` | `options` (List\<UISelectionOption\>), `orientation` (UIOrientation, default Vertical), `bind`, `onChangeActionId` |
-| `ProgressBar` | `value` (String, default "0", templates), `max` (String, default "1", templates), `label` (templates), `showPercentage` (Boolean), `color` (hex), `animate` (Boolean, default true) |
-| `CircularProgress` | `value` (String, default "0", templates), `max` (String, default "1", templates), `label` (templates), `showPercentage` (Boolean, default true), `color` (hex), `animate` (Boolean, default true) |
+| Type | Key Fields (with defaults) |
+|------|----------------------------|
+| `Checkbox` | `label` (templates), `bind` (`boolean`), `onChangeActionId` (`checked`) |
+| `Switch` | `label` (templates; row fills width when label set), `bind` (`boolean`), `onChangeActionId` (`checked`) |
+| `RadioGroup` | `options: List<UISelectionOption> = []`, `optionsRef: String?`, `orientation: UIOrientation = Vertical`, `bind` (`string`), `onChangeActionId` (`selection`) |
+| `ProgressBar` | `value = "0"` (templates), `max = "1"` (templates), `label` (templates), `showPercentage = false`, `color` (hex), `animate = true` |
+| `CircularProgress` | Same as `ProgressBar`, with `showPercentage = true` |
 
 ---
 
 ## Structured Component Nodes
 
-| Type | Key fields |
-|------|-----------|
-| `Divider` | (modifier only) |
-| `Scaffold` | `topBar` (UINode?), `bottomBar` (UINode?), `content` (List\<UINode\>) |
-| `TopNavBar` | `title`, `leadingIcon` (UINavBarLeadingIcon?), `trailingActions` (List\<UINavBarAction\>) |
-| `Section` | `title`, `actionLabel`, `actionId`, `grouped`, `emptyText`, `children`, `dataSource`, `itemTemplate`, `filter`, `searchKey`, `searchFields` |
-| `ListItem` | `title`, `overline`, `subtitle`, `icon` (UIIcon?), `iconField`, `check`, `value`, `amountKey`, `currency`, `chevron`, `actionId` |
-| `Tray` | `content` (List\<UINode\>), `dismissActionId`, `isSwipeDismissible` (Boolean, default true) |
-| `TabLayout` | `tabs` (List\<UITab\>), `bind` |
-| `ConfirmDialog` | `title`, `message`, `confirmLabel` (default "Confirm"), `cancelLabel` (default "Cancel"), `confirmActionId`, `bind` |
-| `EmptyState` | `iconUrl`, `title` (templates), `subtitle` (templates), `actionLabel`, `actionId` |
+| Type | Key Fields (with defaults) |
+|------|----------------------------|
+| `Divider` | *(modifier only)* |
+| `Scaffold` | `topBar: UINode?`, `bottomBar: UINode?`, `fab: UINode?`, `children: List<UINode> = []` (**uses `children`, NOT `content`**) |
+| `TopNavBar` | `title` (templates), `leadingIcon: UINavBarLeadingIcon?`, `trailingActions: List<UINavBarAction> = []` |
+| `Section` | `title`, `actionLabel`, `actionId`, `actionArgs`, `grouped = false`, `emptyText`, `children`, `dataSource`, `itemTemplate`, `filter: DataExpr?`, `limit: Int?`, `searchKey`, `searchFields` |
+| `ListItem` | `title`, `overline`, `subtitle`, `icon: UIIcon?`, `iconField`, `check`, `value`, `amountKey`, `currency`, `chevron = false`, `actionId`, `actionArgs` |
+| `Tray` | `children: List<UINode> = []` (**NOT `content`**), `bind: String?` (boolean open/close state; auto-clears on dismiss), `dismissActionId`, `isSwipeDismissible = true`, `scrollable = false`, `stickyBottom: UINode?` |
+| `TabLayout` | `tabs: List<UITab> = []` (`UITab`: `label`, `children` — **NOT `content`**), `bind` (`long` 0-based index) |
+| `ConfirmDialog` | `title`, `message`, `confirmLabel = "Confirm"`, `cancelLabel = "Cancel"`, `confirmActionId`, `confirmActionArgs`, `bind` (`boolean`). For inline confirmations, prefer `Button.confirm` or `DataMutation.confirm`. |
+| `EmptyState` | `icon: UIIcon?` (wins over `iconUrl`), `iconUrl`, `title` (templates), `subtitle` (templates), `actionLabel` (templates), `actionId`, `actionArgs` |
 
-**UITab**: `label` (String), `content` (List\<UINode\>)
+### TopNavBar helpers
 
----
+- `UINavBarLeadingIcon` (`"type"`): `back` (`actionId`), `close` (`actionId`), `menu` (`actionId`), `custom` (`icon: UIIcon?`, `iconUrl = ""`, `actionId`).
+- `UINavBarAction`: `label: String?`, `icon: UIIcon?`, `iconUrl: String?`, `actionId = ""`, `actionArgs: Map<String, DataExpr>?`. Shows either all icon actions (when every drawable action has an icon; `label` provides accessibility text) or the first text-only `label` action.
 
-## Navigation Nodes
+### Record Binds (`item.<field>` & `record.<field>`)
 
-**TopNavBar**: top navigation bar with optional leading icon, title, and trailing actions. Designed for the `Scaffold.topBar` slot.
-
-| Field | Type | Default | Description |
-|-------|------|---------|-------------|
-| `title` | `String` | `""` | Title text (supports `{{key}}` templates) |
-| `leadingIcon` | `UINavBarLeadingIcon?` | `null` | Optional leading icon |
-| `trailingActions` | `List<UINavBarAction>` | `[]` | Trailing action buttons |
-
-**UINavBarLeadingIcon** (sealed, type-discriminated):
-
-| Type | Fields | Icon |
-|------|--------|------|
-| `back` | `actionId: String` | Left arrow |
-| `close` | `actionId: String` | X |
-| `menu` | `actionId: String` | Hamburger |
-| `custom` | `iconUrl: String`, `actionId: String` | Custom bitmap |
-
-**UINavBarAction**:
-
-| Field | Type | Default | Description |
-|-------|------|---------|-------------|
-| `label` | `String?` | `null` | Text label (renders as text button) |
-| `iconUrl` | `String?` | `null` | Icon URL (renders as icon button) |
-| `actionId` | `String` | `""` | Action dispatched on tap |
-| `icon` | `UIIcon?` | `null` | Bundled icon (renders as icon button, offline); wins over `iconUrl` |
-
-The bar shows either a row of icons or one text action, never both:
-
-- An action with an icon draws the icon; its `label`, when set, is the icon's accessibility description.
-- When every drawable action has an icon, all of them render as icons.
-- Otherwise only the first action with a `label` renders, as text; the others are not shown.
-- An action with neither an icon (`icon` or `iconUrl`) nor `label` draws nothing (blank strings count as absent).
-- A client that predates `icon` draws the action's `iconUrl` or `label` instead, so give an icon-only action a `label` too.
-
-A screen's tab bar is not a node: declare top-level destinations in `UIScreen.navigation.tabs` (see SKILL.md, "Screen tabs").
-
----
-
-## List Nodes
-
-**Section**: a titled group drawn by the design system's `Section`. Its rows are `children` followed by one `itemTemplate` per record of `dataSource` (narrowed by `filter`, `searchKey` and `searchFields` as a `LazyColumn` narrows them). The rows are not lazy, so several sections fit in one scrolling `Column`. `grouped` draws the rows on one card with hairlines between; `emptyText` shows when there are no rows. Compose only for now.
-
-**ListItem**: one row drawn by the design system's `ListItem`. `title`, `overline`, `subtitle` and `value` are templates. Leading: a checkbox when `check` is set, otherwise the glyph from `iconField` (a field holding an icon name: of the row's record, bare or as `item.<field>`, or of the page's record as `record.<field>`) or `icon`. Trailing: the money at `amountKey` in `currency`, otherwise `value`, otherwise a chevron when `chevron` is set. `check` and `amountKey` name a data field, or a field of a record as a `bind` does (see Record binds). `actionId` runs with the row's record. Compose only for now.
-
-**Record binds**: a `bind` (or a ListItem `check`) of `item.<field>` names a field of the record its list row renders, and one of `record.<field>` a field of the record its page shows (a page with a `record` collection; see SKILL.md, "SynapseRenderer"). The input shows that field, or its initial value while the record holds none, and sets it through the built-in `renderer:setItemField:<field>` action with the record, which `renderedPageActionHandler` applies to the store, converted to the column's declared type. No mutation is needed, and no data field is created. Without a record (outside a list row, or on a page that shows none) the input shows its default and sets nothing.
+On any node with `bind` (or `ListItem.check`/`amountKey`), `item.<field>` binds to the enclosing list row's record and `record.<field>` binds to the page's `record`. Writes dispatch `renderer:setItemField:<field>` automatically — no mutation needed.
 
 ---
 
 ## Chart Nodes
 
-| Type | Key fields |
-|------|-----------|
-| `BarChart` | `series` (List\<UIChartSeries\>), `title`, `showGrid`, `showValues`, `animate`, `cornerRadius` (Float, default 8), `dataSource`, `valueField`, `labelField`, `filter` (DataCondition?) |
-| `LineChart` | `series` (List\<UIChartSeries\>), `title`, `showGrid`, `showDots`, `smoothCurve`, `showArea`, `animate`, `lineWidth` (Float, default 3), `dotRadius` (Float, default 5), `dataSource`, `valueField`, `labelField`, `filter` (DataCondition?) |
-| `PieChart` | `slices` (List\<UIPieSlice\>), `title`, `donutFraction` (Float, default 0), `showPercentages`, `showLegend`, `animate`, `dataSource`, `valueField`, `labelField`, `filter` (DataCondition?) |
+All support static data (`series`/`slices`) or collection binding (`dataSource` + `labelField`, optional `valueField` summed or counted, optional `filter: DataExpr?`).
 
-**UIChartSeries**: `entries` (List\<UIChartEntry\>), `label` (String?), `color` (hex String?)
-**UIChartEntry**: `value` (Float), `label` (String, default "")
-**UIPieSlice**: `value` (Float), `label` (String?), `color` (hex String?)
+| Type | Key Fields (with defaults) |
+|------|----------------------------|
+| `BarChart` | `series: List<UIChartSeries> = []`, `title`, `showGrid = true`, `showValues = false`, `animate = true`, `cornerRadius = 8`, `dataSource`, `valueField`, `labelField`, `filter: DataExpr?` |
+| `LineChart` | `series: List<UIChartSeries> = []`, `title`, `showGrid = true`, `showDots = true`, `smoothCurve = true`, `showArea = false`, `animate = true`, `lineWidth = 3`, `dotRadius = 5`, `dataSource`, `valueField`, `labelField`, `filter: DataExpr?` |
+| `PieChart` | `slices: List<UIPieSlice> = []`, `title`, `donutFraction = 0` (`0..1`), `showPercentages = true`, `showLegend = true`, `animate = true`, `dataSource`, `valueField`, `labelField`, `filter: DataExpr?` |
+
+`UIChartSeries`: `entries: List<UIChartEntry>`, `label?`, `color?`. `UIChartEntry`: `value: Float`, `label = ""`. `UIPieSlice`: `value: Float`, `label?`, `color?`.
 
 ---
 
 ## Personal App Nodes
 
-Schema version 7; a payload that uses one needs `minSchemaVersion` 7, since older clients draw nothing for them. Times are epoch ms placed on days in the device's time zone, weeks start Monday. Collection-bound ones read `dataSource` narrowed by `filter`, like a `LazyColumn`.
-
-| Type | Key fields |
-|------|-----------|
-| `CalendarView` | `dataSource`, `dateField`, `filter`, `bind` (Long field: the selected day's first instant, null when cleared; defaults to `id`), `itemTemplate` (each record of the selected day, or today), `emptyText`, `onChangeActionId` (`date`) |
-| `HabitGrid` | `dataSource`, `dateField`, `valueField` (summed per day; else counted), `filter`, `match` (RecordMatch?: the enclosing row's records, as `countOf` matches), `weeks` (Int, default 15), `goal` (Double?: fully shaded at or over it), `title` (template), `addActionId` (empty day: enclosing item context + `day`), `removeActionId` (day with records: its latest record as the row) |
-| `SwipeRow` | `children`, `startAction` / `endAction` (UISwipeAction?). Past half the width runs the action with the item context; `undo` holds it 4 s behind a strip |
-| `Board` | `dataSource`, `statusField`, `columns` (List\<UIBoardColumn\>), `itemTemplate`, `filter`, `emptyText`, `moveLabel` (default "Move to"), `columnWidth` (Float dp, default 280). Long press moves a card: writes the column key into `item.<statusField>` |
-| `Agenda` | `dataSource`, `timeField`, `endField`, `titleField`, `subtitleField`, `iconField` (UIIcon name), `itemTemplate` (replaces title/subtitle), `filter`, `actionId` (with the record), `emptyText`. Day headings; now-or-next stop marked |
-| `FlashcardDeck` | `dataSource`, `frontField`, `backField`, `filter`, `knownActionId`, `againActionId` (each with the card's record), `knownLabel` ("Got it"), `againLabel` ("Again"), `flipHint`, `emptyTitle` ("All done"), `emptySubtitle`, `restartLabel` ("Go again") |
-| `Reminder` | `label` ("Remind me"), `bind` (Boolean field: on/off; defaults to `id`), `timeBind` (String `HH:mm`), `repeatBind` (String key), `defaultTime` ("09:00"), `repeatOptions` (List\<UISelectionOption\>, default `DEFAULT_REPEAT_OPTIONS`: daily, weekdays, weekends), `onChangeActionId` (`enabled`, `time`, `repeat`; e.g. `operation:reminder.schedule`) |
-| `Assist` | `title`, `questionBind`, `placeholder`, `answerBind` (Markdown answer), `actionId` (e.g. `operation:assistant.generate`), `buttonLabel` ("Ask"), `loadingCondition`, `footnote` ("Made on your phone"), `clearLabel` ("Clear") |
-| `ScanField` | `label`, `bind` (String field; defaults to `id`), `placeholder`, `buttonLabel` ("Scan"), `icon` (UIIcon?, `photo_camera` when unset), `editable` (Boolean, default true), `actionId` (e.g. `operation:scan.text`) |
-| `ShareCard` | `children`, `shareLabel` ("Share"), `bind` (String field receiving the picture's reference), `fileName`, `actionId` (e.g. `operation:content.share` reading `bind` as `media`). The picture goes through `MediaProvider.saveImage`; a null reference shares nothing. SwiftUI hosts keep it through `.environment(\.shareImageSaver, ShareImageSaver { png, name in /* reference or nil */ })` instead, since Swift Export cannot build a Kotlin `ByteArray` |
-
-**UISwipeAction**: `label` (String), `actionId` (String), `icon` (UIIcon?), `intent` (UITextIntent?), `undo` (Boolean, default false), `undoLabel` (String, default "Undo")
-**UIBoardColumn**: `key` (String), `label` (String)
-
-Host operations these nodes are designed around (a host advertises the ones it binds in `X-Synapse-Operations`): `reminder.schedule` (`id`, `title`, `enabled`, `time`, `repeat`), `assistant.generate` (`instructions`, `prompt`, `reads`; returns `text`), `scan.text` (`kind`; returns `text`, and `amount`, `merchant`, `date` for receipts), `content.share` (`media`, `text`). See SCHEMA.md, "Host operations for personal app nodes".
+| Type | Key Fields (with defaults) |
+|------|----------------------------|
+| `CalendarView` | `dataSource`, `dateField`, `filter: DataExpr?`, `bind` (`long` day start ms), `itemTemplate`, `emptyText`, `onChangeActionId` (`date`) |
+| `HabitGrid` | `dataSource`, `dateField`, `valueField`, `filter: DataExpr?`, `match: RecordMatch?`, `weeks = 15` (`1..52`), `goal: Double?`, `title` (templates), `addActionId` (item context + `day`), `removeActionId` (latest record) |
+| `SwipeRow` | `children`, `startAction: UISwipeAction?`, `endAction: UISwipeAction?`. `UISwipeAction`: `label`, `actionId`, `actionArgs?`, `icon?`, `intent?`, `undo = false`, `undoLabel = "Undo"` |
+| `Board` | `dataSource`, `statusField`, `columns: List<UIBoardColumn>` (`key`, `label`), `itemTemplate`, `filter: DataExpr?`, `emptyText`, `moveLabel = "Move to"`, `columnWidth = 280` |
+| `Agenda` | `dataSource`, `timeField`, `endField`, `titleField`, `subtitleField`, `iconField`, `itemTemplate`, `filter: DataExpr?`, `actionId`, `emptyText` |
+| `FlashcardDeck` | `dataSource`, `frontField`, `backField`, `filter: DataExpr?`, `knownActionId`, `againActionId`, `knownLabel = "Got it"`, `againLabel = "Again"`, `flipHint = "Tap to see the answer"`, `emptyTitle = "All done"`, `emptySubtitle`, `restartLabel = "Go again"` |
+| `Reminder` | `label = "Remind me"`, `bind` (`boolean`), `timeBind` (`HH:mm`), `repeatBind`, `defaultTime = "09:00"`, `repeatOptions = DEFAULT_REPEAT_OPTIONS`, `optionsRef: String?`, `onChangeActionId` (`enabled`, `time`, `repeat`) |
+| `Assist` | `title`, `questionBind`, `placeholder`, `answerBind` (Markdown), `actionId`, `buttonLabel = "Ask"`, `loadingCondition`, `loadingWhen: DataExpr?`, `footnote = "Made on your phone"`, `clearLabel = "Clear"` |
+| `ScanField` | `label`, `bind`, `placeholder`, `buttonLabel = "Scan"`, `icon: UIIcon?` (default `photo_camera`), `editable = true`, `actionId` |
+| `ShareCard` | `children`, `shareLabel = "Share"`, `bind` (image ref from `MediaProvider.saveImage`), `fileName`, `actionId` |
 
 ---
 
-## Meta Nodes
+## Composition & Meta Nodes
 
-| Type | Key fields |
-|------|-----------|
-| `Conditional` | `conditionKey` (String, required), `thenNode` (UINode, required), `elseNode` (UINode?) |
-| `OnAppear` | `actionIds` (List<String>). Draws nothing and takes no layout slot; dispatches each action, with its item context, every time it enters composition (each time its page is shown, or its `Conditional` branch or list item appears). Use it to load data: `"actionIds": ["operation:list_orders"]` |
-| `Unknown` | (renders nothing; forward-compatible fallback, reported through `onUnknownNode` under its original `type`, kept in `typeName`) |
+| Type | Key Fields (with defaults) |
+|------|----------------------------|
+| `Use` | `component: String` (req), `props: Map<String, JsonElement> = {}`, `children: List<UINode> = []`. Instantiates a `$components` template during `UIScreen.expand()`. |
+| `Slot` | `name: String? = null`. Splices `Use.children` inside a `$components` template. |
+| `Conditional` | `conditionKey: String?`, `condition: DataExpr?` (wins over `conditionKey`), `thenNode: UINode` (req), `elseNode: UINode?`. Passes parent `Row`/`Column` `weight` through to its branch. Use base `"when"` on a node when no `elseNode` is needed. |
+| `OnAppear` | `actionIds: List<String> = []`, `actionArgs: Map<String, DataExpr>?`. Invisible; dispatches every time it enters composition. |
+| `Unknown` | Forward-compatible fallback for unrecognized `"type"` values; renders nothing and reports `onUnknownNode`. |
 
 ---
 
-## Data-Bound Node Extensions
+## Template Interpolation
 
-These fields were added to existing node types for data layer integration.
+Templated fields resolve `{{slot | pipe1 | pipe2}}`:
 
-### LazyColumn (data-bound mode)
-
-| Field | Type | Description |
-|-------|------|-------------|
-| `dataSource` | `String?` | Collection name to bind to. When set with an `itemTemplate`, the template renders per record and `children` still render first, as leading items. Without a data layer (no `CollectionProvider`) the collection is empty. |
-| `itemTemplate` | `UINode?` | Node tree rendered for each record. Supports `{{item.field}}` and the 1-based `{{item._index}}`. |
-| `filter` | `DataCondition?` | Optional condition to filter which records are displayed. |
-| `groupBy` | `String?` | Field name to group records by. |
-| `groupHeader` | `UINode?` | Template for group headers. Reads `{{item.group.key}}` and `{{item.group.count}}`; a bare `{{group.key}}` does not resolve. |
-| `searchKey` | `String?` | State key for a search query. |
-| `searchFields` | `List<String>` | Record fields to match against the search query. |
-
-### LazyRow (data-bound mode)
-
-| Field | Type | Description |
-|-------|------|-------------|
-| `dataSource` | `String?` | Collection name to bind to. `children` still render first, as leading items. |
-| `itemTemplate` | `UINode?` | Node tree rendered for each record. |
-| `filter` | `DataCondition?` | Optional condition to filter records. |
-| `searchKey` | `String?` | State key for a search query. |
-| `searchFields` | `List<String>` | Record fields to match against the search query. |
-
-### LazyGrid (data-bound mode)
-
-| Field | Type | Description |
-|-------|------|-------------|
-| `columns` | `Int` | Number of grid columns (default 2). Fewer than 1 is reported and drawn with one. |
-| `dataSource` | `String?` | Collection name to bind to. `children` still render first, as leading items. |
-| `itemTemplate` | `UINode?` | Node tree rendered for each record. |
-| `filter` | `DataCondition?` | Optional condition to filter records. |
-| `searchKey` | `String?` | State key for a search query. |
-| `searchFields` | `List<String>` | Record fields to match against the search query. |
-
-### Button Nodes (all 4 types)
-
-| Field | Type | Description |
-|-------|------|-------------|
-| `stateCondition` | `String?` | Named condition key. When set, button is `Enabled` when condition is true, `Disabled` when false. Overrides `state`. |
-| `loadingCondition` | `String?` | Named condition key. While true, the button shows `Loading` (a spinner, taps ignored), taking precedence over `stateCondition` and `state`. Pair it with an operation's `pendingField`: `{ "type": "isTrue", "field": "submitting" }`. |
-
-### Input Nodes
-
-Every node that holds state takes `bind`, and every input that reports a change takes `onChangeActionId`.
-
-| Field | Type | Description |
-|-------|------|-------------|
-| `bind` | `String?` | The state key, usually a declared data field, the node reads and writes. On every node that takes `bind`, `item.<field>` names a field of the list row's record instead and `record.<field>` a field of the record the page shows (see Record binds); `MoneyText` only reads it. Without `bind` the node's `id` is the key. With neither, the value belongs to the node alone: it survives recomposition and configuration changes, every row of a list keeps its own, and no other node can read it. |
-| `onChangeActionId` | `String?` | Dispatched on every change. The payload carries the new value under the key the node documents (`value`, `amount`, `selection`, `date`, `checked`, `rating`, or `hour`, `minute` and `time`) and, when the node is bound, `stateKey` naming the key it wrote. |
-
-Payloads written before this vocabulary still parse: `stateKey` reads as `bind`, and `onValueChangeActionId`, `onAmountChangeActionId`, `onSelectionChangeActionId`, `onDateSelectedActionId`, `onToggleActionId`, `onRatingChangeActionId` and `onTimeChangeActionId` read as `onChangeActionId`. When a node carries both names, the new one wins.
-
-### Chart Nodes (data-bound mode)
-
-All three chart types (BarChart, LineChart, PieChart) support data binding:
-
-| Field | Type | Description |
-|-------|------|-------------|
-| `dataSource` | `String?` | Collection name to pull entries from. Takes effect only together with `labelField`; then `series`/`slices` are ignored. |
-| `valueField` | `String?` | Record field summed per label. Unset: each entry counts the records with that label. |
-| `labelField` | `String?` | Record field to group by; one entry per distinct label, in first-seen order. Required for data binding. |
-| `filter` | `DataCondition?` | Optional condition to filter records. |
-
-### Template Interpolation
-
-Templated fields are marked "(templates)" above. They resolve `{{key}}` from state (long, then double, then string lane), `{{item.field}}` from the current record inside an `itemTemplate`, `{{record.field}}` from the record the page shows (rows included; empty on a page that shows none), `{{name.count}}` from a collection's size, and `{{now}}` to the current time in epoch milliseconds (a reserved name), with pipes such as `{{total | number:2}}`:
+- **Slots**: `{{key}}` (reads `long` → `double` → `string` → `boolean` → `stringList` comma-space joined), `{{item.field}}` (row field + `{{item._index}}`), `{{record.field}}` (page record), `{{group.key}}` / `{{group.count}}` (also `{{item.group.*}}` inside `groupHeader`), `{{collection.count}}`, `{{now}}` (epoch ms).
+- **Pipes**:
 
 | Pipe | Result |
 |------|--------|
-| `date`, `date:<pattern>` | A time in the device's time zone; default pattern `dd MMM yyyy` |
-| `number`, `number:<spec>` | `spec` is a count of decimals (default 2), `integer` or `percent`. A trailing `,grouped` adds `,` between thousands and never changes the precision: `number:0,grouped` gives `1,234,567`, `number:grouped` keeps 2 decimals. Locale-neutral |
-| `relative`, `relative:<forms>` | A time as calendar days from today in the device's time zone: `today`, `tomorrow`, `yesterday`, `in 3 days`, `2 days ago`. `relative:Today,Tomorrow,Yesterday,In # days,# days ago` sets the words (`#` is the count); forms left off the end stay English |
-| `duration` | Milliseconds as elapsed time in whole seconds: `0:07`, `1:23`, `1:02:03` |
-| `uppercase`, `lowercase`, `capitalize` | Case changes |
-| `plural:<one>,<other>` | `one` for 1, otherwise `other` |
-
-A value a pipe cannot read, and any value through an unknown pipe, passes through unchanged. Every templated field re-resolves when a key it names or a collection it counts changes, and, when it reads the clock (`{{now}}` or `relative`), at each wall-clock minute while it is shown. Nothing else wakes it.
+| `date`, `date:<pattern>` | Formats epoch ms in local time zone (default `dd MMM yyyy`) |
+| `number`, `number:<spec>` | `spec`: decimal count (default `2`), `integer`/`int`, or `percent`; append `,grouped` for thousands commas (locale-neutral) |
+| `relative`, `relative:<forms>` | Local calendar day offset: `today`, `tomorrow`, `yesterday`, `in 3 days`, `2 days ago` (custom comma-separated forms with `#` for count) |
+| `duration` | Milliseconds as `m:ss` or `h:mm:ss` |
+| `uppercase`, `lowercase`, `capitalize` | Case transform |
+| `plural:<one>,<other>` | `one` when `1`, else `other` |
+| `default:<fallback>` | Returns `<fallback>` when value is `null` or empty string `""` |

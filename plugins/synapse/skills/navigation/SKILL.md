@@ -72,6 +72,8 @@ import com.ribads.synapse.ui.chrome.ChromeIcon
 import com.ribads.synapse.ui.chrome.ChromeLeading
 import com.ribads.synapse.ui.chrome.ChromeMenuItem
 import com.ribads.synapse.ui.chrome.ChromeRole
+import com.ribads.synapse.ui.chrome.ChromeSearch
+import com.ribads.synapse.ui.chrome.ChromeSegments
 import com.ribads.synapse.ui.chrome.ChromeTitleDisplay
 import com.ribads.synapse.ui.chrome.LocalNativeChromeInsets
 import com.ribads.synapse.ui.chrome.LocalNativeChromeSink
@@ -84,11 +86,14 @@ import com.ribads.synapse.ui.chrome.rememberNativeChrome
 import com.ribads.synapse.ui.chrome.DrawableRasterizer
 import com.ribads.synapse.ui.compose.presentation.navigation.native.NativeNavCoordinator
 import com.ribads.synapse.ui.compose.presentation.navigation.native.NativeNavTab
+import com.ribads.synapse.ui.compose.presentation.navigation.native.NativeStackCoordinator
 import com.ribads.synapse.ui.compose.presentation.navigation.native.NativeTabAction
 import com.ribads.synapse.ui.compose.presentation.navigation.native.NativeTabBarItem
+import com.ribads.synapse.ui.compose.presentation.navigation.native.NativeTabBarVisibility
 import com.ribads.synapse.ui.compose.presentation.navigation.native.NativeTabIcon
 import com.ribads.synapse.ui.compose.presentation.navigation.native.isNativeShellSupported
 import com.ribads.synapse.ui.compose.presentation.navigation.native.nativeShellViewController
+import com.ribads.synapse.ui.compose.presentation.navigation.native.nativeStackShellViewController
 ```
 
 `EntryProviderScope` is Jetpack Navigation 3's, not Synapse's: `import androidx.navigation3.runtime.EntryProviderScope`.
@@ -620,11 +625,24 @@ data class ScreenChrome(
     val titleDisplay: ChromeTitleDisplay = ChromeTitleDisplay.Inline,
     val leading: ChromeLeading? = ChromeLeading.Back,      // null = none on every shell
     val actions: List<ChromeAction> = emptyList(),         // leading-to-trailing order
+    val segments: ChromeSegments? = null,                  // segmented control in the principal slot (Compose renders under the bar)
+    val search: ChromeSearch? = null,                      // native .searchable on SwiftUI shells; Compose fallback elsewhere
 )
 // init validation: ids unique across actions and menu items.
 
+data class ChromeSearch(
+    val query: String,
+    val prompt: String,
+    val active: Boolean? = null,                           // null = shell-managed presentation; non-null reports SearchActiveChanged
+)
+
+data class ChromeSegments(
+    val items: List<String>,                               // at least 2 non-blank labels
+    val selectedIndex: Int,                                // within items.indices
+)
+
 enum class ChromeTitleDisplay { Inline, Large }            // Large = iOS large title; ignored elsewhere
-enum class ChromeLeading { Back, Close }
+enum class ChromeLeading { Back, Close, GuardedBack }
 enum class ChromeRole { Standard, Confirm, Destructive }   // Confirm = "Done"/"Save"; iOS renders it prominently
 
 sealed interface ChromeAction {
@@ -638,7 +656,16 @@ sealed interface ChromeAction {
         val icon: ChromeIcon.Drawable? = null,             // null = text button
         val role: ChromeRole = ChromeRole.Standard,
         override val enabled: Boolean = true,
+        val badged: Boolean = false,                       // indicator dot; requires icon != null
     ) : ChromeAction
+
+    data class Loading(
+        override val id: String,
+        override val title: String,
+        val role: ChromeRole = ChromeRole.Standard,        // preserves slot when replacing a Confirm action
+    ) : ChromeAction {
+        override val enabled: Boolean = false
+    }
 
     data class Menu(
         override val id: String,
@@ -699,7 +726,8 @@ NavChrome(
 The leading affordance:
 
 - `ChromeLeading.Back` (default): the native shell draws and handles the system back itself and never calls `onLeadingClick` for it. The Compose top bar shows the back glyph only when `onLeadingClick` is non-null, so a tab root simply omits the handler. A system bar with no navigation stack behind it (a sink whose `handlesBack` is false) follows the Compose rule and reports the tap.
-- `ChromeLeading.Close`: every shell renders a close button in place of back and reports the tap. It requires `onLeadingClick` (`NavChrome` fails fast without one).
+- `ChromeLeading.Close`: every shell renders a close button in place of back and reports the tap. It requires `onLeadingClick` (`rememberNativeChrome` / `NavChrome` fail fast without one).
+- `ChromeLeading.GuardedBack`: renders a back button and reports taps through `onLeadingClick`. On native iOS shells it suppresses the system back button and interactive swipe-back so the screen can intercept navigation (e.g. unsaved changes); on Android/Compose the screen still handles system/predictive back itself. Requires `onLeadingClick`.
 - `null`: no leading affordance anywhere. The native shell hides its back button too, which also disables swipe-back, so the screen must offer another way out.
 
 `NavChrome` is the bar of a screen: declare at most one per screen. A header inside a sheet or dialog always renders as a Compose `TopNavBar`: overlay destinations (`bottomSheet()`, `dialog()`) and Synapse trays never see the native bar (wrap a floating surface of your own in `WithoutNativeChrome` for the same), and a second `NavChrome` composed inside a screen that already holds the bar falls back to the Compose bar instead of vanishing. A `fullScreen()` destination has no native bar, so its `NavChrome` renders as a Compose `TopNavBar` too.
@@ -710,10 +738,15 @@ The seam chrome components publish through (only shells provide it; screens neve
 sealed interface ChromeEvent {
     data object LeadingClicked : ChromeEvent               // never sent for a Back the shell handles itself
     data class ActionSelected(val id: String) : ChromeEvent
+    data class SegmentSelected(val index: Int) : ChromeEvent
+    data class SearchQueryChanged(val query: String) : ChromeEvent
+    data object SearchSubmitted : ChromeEvent
+    data class SearchActiveChanged(val active: Boolean) : ChromeEvent
 }
 
 interface NativeChromeSink {
     val handlesBack: Boolean get() = true                  // false = a bar with no stack behind it: Back is drawn as declared and reported
+    val supportsSearch: Boolean get() = false              // true = sink hosts ScreenChrome.search natively; false = search falls back to Compose
     fun update(owner: Any, chrome: ScreenChrome, onEvent: (ChromeEvent) -> Unit): Boolean   // true = owner holds the native bar
     fun clear(owner: Any)
 }
@@ -727,6 +760,10 @@ val LocalNativeChromeInsets: ProvidableCompositionLocal<WindowInsets?>     // nu
     chrome: ScreenChrome,
     onLeadingClick: (() -> Unit)?,
     onAction: (id: String) -> Unit,
+    onSegmentSelected: ((index: Int) -> Unit)? = null,
+    onSearchQueryChanged: ((query: String) -> Unit)? = null,
+    onSearchSubmitted: (() -> Unit)? = null,
+    onSearchActiveChanged: ((active: Boolean) -> Unit)? = null,
 ): Boolean                                                                  // true = this declaration holds the native bar; false = render your own bar
 
 @Stable class ChromeDeclarations {                                         // for a host that draws one bar over several screens
@@ -792,15 +829,21 @@ sealed interface NativeTabBarItem {     // one item of the native tab bar, in di
     val icon: NativeTabIcon
 }
 
-class NativeNavTab(
+data class NativeNavTab(
     val featureName: String,   // FeatureLauncher.featureName; doubles as tab id
     override val title: String,         // also the tab root's fallback navigation title
     override val icon: NativeTabIcon,
+    val isSearch: Boolean = false,      // true = iOS 26 Tab(role: .search) floating pill; at most one tab
 ) : NativeTabBarItem {
-    constructor(featureName: String, title: StringResource, icon: NativeTabIcon)   // the title from a Compose string resource
+    constructor(
+        featureName: String,
+        title: StringResource,
+        icon: NativeTabIcon,
+        isSearch: Boolean = false,
+    )   // the title from a Compose string resource
 }
 
-class NativeTabAction(          // a tab bar item with no tab of its own, e.g. a compose button
+data class NativeTabAction(          // a tab bar item with no tab of its own, e.g. a compose button
     val id: String,             // reported to onTabAction; unique across the bar, tabs' feature names included
     override val title: String,
     override val icon: NativeTabIcon,
@@ -819,6 +862,9 @@ class NativeNavCoordinator(
     bottomSheetAppearance: BottomSheetAppearance = BottomSheetAppearance(),   // every sheet's look, as on NavContainer
     onTabAction: ((actionId: String) -> Unit)? = null,                        // a chosen NativeTabAction; required when tabs has one
     onExit: ((key: NavKey) -> Unit)? = null,                                  // a clearStack command leading outside every tab (see below)
+    tabBarVisibility: NativeTabBarVisibility = NativeTabBarVisibility.Always, // which screens the tab bar shows over (see below)
+    initialTab: String? = null,                                               // featureName of tab to start selected; null = first tab
+    onDestinationChanged: ((key: NavKey, flowPath: FlowPath) -> Unit)? = null,// fired whenever the visible top destination changes
     screenDecorator: @Composable (content: @Composable () -> Unit) -> Unit,   // theme/toast/image-loader environment per screen; sees LocalNativeChromeInsets
 ) {
     fun setTabBadge(tabFeatureName: String, badge: String?)                   // app-driven native tab badge
@@ -826,8 +872,24 @@ class NativeNavCoordinator(
     fun close()                                                               // ends the shell session and frees it; the coordinator cannot be used afterwards
 }
 
-fun nativeShellViewController(coordinator: () -> NativeNavCoordinator): UIViewController?   // null below iOS 26; coordinator runs only where the shell can
-fun isNativeShellSupported(): Boolean                                                      // true where nativeShellViewController builds the shell: iOS 26 or later
+class NativeStackCoordinator(
+    featureLaunchers: Collection<FeatureLauncher>,                            // features contributing destinations to this single-stack shell
+    startKey: NavKey,                                                         // initial root destination (replaceable on clearStack)
+    bottomSheetAppearance: BottomSheetAppearance = BottomSheetAppearance(),   // every sheet's look, as on NavContainer
+    shouldExit: ((key: NavKey) -> Boolean)? = null,                           // predicate for destinations that exit this shell; pair with onExit
+    onExit: ((key: NavKey) -> Unit)? = null,                                  // receives exiting destinations so the host can switch shells
+    onDestinationChanged: ((key: NavKey, flowPath: FlowPath) -> Unit)? = null,// fired whenever the visible top destination changes
+    screenDecorator: @Composable (content: @Composable () -> Unit) -> Unit,   // theme/toast/image-loader environment per screen; sees LocalNativeChromeInsets
+) {
+    fun navigate(command: NavigationCommand)                                  // runs as the top screen would
+    fun close()                                                               // ends the shell session and frees it; required when discarding the shell
+}
+
+enum class NativeTabBarVisibility { Always, TabRoots }
+
+fun nativeShellViewController(coordinator: () -> NativeNavCoordinator): UIViewController?         // null below iOS 26; coordinator runs only where the shell can
+fun nativeStackShellViewController(coordinator: () -> NativeStackCoordinator): UIViewController?  // single-stack shell (no tab bar), or null below iOS 26
+fun isNativeShellSupported(): Boolean                                                             // true where native shells can run: iOS 26 or later
 ```
 
 Create one coordinator per shell session; every call must be on the main thread (checked). An app that replaces its shell (a signed-out app rebuilding its root, for example) calls `close()` on the old coordinator once that shell's view controller is discarded: the shell and the coordinator hold each other through Objective-C, so an unclosed session, its screens and its container ViewModels are never freed. An app that keeps one shell for the life of the process never needs to. Construction fails fast on a tab bar without a tab, duplicate identifiers (feature names and action ids share one namespace), a tab naming no registered feature, or an action with no `onTabAction`. Kotlin owns each tab's path and publishes it whole; SwiftUI reports its own pops (back chevron, swipe-back) back, and the two reconcile by entry identity.
@@ -836,9 +898,13 @@ Create one coordinator per shell session; every call must be on the main thread 
 
 **Leaving the tabs.** A `clearStack` command whose destination lies outside every tab, a `ScreenCommand(key, clearStack = true)` whose key no tab's feature tree owns or a `FeatureCommand(name, clearStack = true)` naming such a flow, makes that destination the whole app on `NavContainer`, which a tab bar cannot show. With `onExit`, the coordinator leaves every tab as it is and hands the destination over: the app replaces the shell with a root showing it (and later calls `close()`), which is how sign-out returns to sign-in. Only the top screen of a tab can exit. Without `onExit`, the command resets the tab it came from and opens the destination there. A `clearStack` command to a tab, or to a flow inside one, never exits.
 
-Command translation is shared with the full-Compose dispatcher: both apply edits planned by one internal `StackPlanner` over one flat stack, and differ only in that a tab's root is permanent. A tab's stack is its native entries, each followed by its open overlays, so a command behaves as it does in `NavContainer` whether or not an overlay is open. Only the top screen of a tab can navigate: a command from a covered or already popped screen is ignored, so a double tap can't pop two screens, and a second command from a screen the first one moved off the top does nothing (use `FlowCompletionCommand` or `clearStack` to replace a screen). A destination registered with `bottomSheet()`/`dialog()` metadata always opens as a Compose overlay over the screen left on top; any other destination is a native push. `ScreenCommand` pushes, and `clearStack` resets the tab to its root first (naming that root pops back to it, with no second copy); `BackCommand` closes an open overlay, otherwise it is a native pop, and either way delivers its result to the destination revealed (`BackStackResultHandler` works unchanged); `FeatureCommand` naming another tab selects it, naming the tab the screen is on pops back to its root, and `clearStack` resets the target tab; any other registered flow name (sub-flows included, since flow names are unique tree-wide) pops back to the flow's existing root if present, else opens its start key (`clearStack` resets first); unknown names fail fast on both shells. Flow scopes resolve through the same `FlowRegistry`, from the top destination, an open overlay included: `CloseFlow` pops the nearest enclosing flow's contiguous run; `CloseFeature` pops its root feature's run, sub-flows included; closing the tab's own feature pops to the tab root, which always survives. `FlowCompletionCommand` is the same pop plus the next key, and never replaces a tab root; `ExternalUriCommand` opens the URI outside the app.
+Command translation is shared with the full-Compose dispatcher: both apply edits planned by one internal `StackPlanner` over one flat stack, and differ only in that a tab's root is permanent. A tab's stack is its native entries, each followed by its open overlays, so a command behaves as it does in `NavContainer` whether or not an overlay is open. Only the top screen of a tab can navigate: a command from a covered or already popped screen is ignored, so a double tap can't pop two screens, and a second command from a screen the first one moved off the top does nothing (use `FlowCompletionCommand` or `clearStack` to replace a screen). A destination registered with `bottomSheet()`/`dialog()` metadata always opens as a Compose overlay over the screen left on top; any other destination is a native push. A `ScreenCommand`, `PopToOrPushCommand`, or `FlowCompletionCommand` naming any tab's root switches to that tab at its root instead of duplicating it (`FlowCompletionCommand` closes the departing flow first; `clearStack = true` resets the departing tab as well); `BackCommand` closes an open overlay, otherwise it is a native pop, and either way delivers its result to the destination revealed (`BackStackResultHandler` works unchanged); `FeatureCommand` naming another tab selects it, naming the tab the screen is on pops back to its root, and `clearStack` resets both departing and target tabs; any other registered flow name (sub-flows included, since flow names are unique tree-wide) pops back to the flow's existing root if present, else opens its start key (`clearStack` resets first); unknown names fail fast on both shells. Flow scopes resolve through the same `FlowRegistry`, from the top destination, an open overlay included: `CloseFlow` pops the nearest enclosing flow's contiguous run; `CloseFeature` pops its root feature's run, sub-flows included; closing the tab's own feature pops to the tab root, which always survives. `FlowCompletionCommand` is the same pop plus the next key, and never replaces a tab root; `ExternalUriCommand` opens the URI outside the app.
+
+**Single-stack native shell.** `NativeStackCoordinator` + `nativeStackShellViewController` host a native `NavigationStack` without a tab bar (for onboarding, auth, or single-stack roles). Its root is replaceable on `clearStack` and respects `fullScreen()` metadata. Supply `shouldExit` and `onExit` together to hand off to another shell (for example, moving from onboarding into `NativeNavCoordinator`), and call `close()` once the discarded shell's view controller is removed.
 
 A pushed `fullScreen()` destination shows no tab bar or navigation bar and has no system back, so the screen must offer its own way out. On a tab's root it changes nothing, and `NavContainer` ignores it.
+
+**Tab bar visibility.** With `NativeTabBarVisibility.Always`, the default, the tab bar shows over every screen of a tab. With `TabRoots` it shows over a tab's root only: a pushed screen keeps its navigation bar and system back but has the whole height to itself, as with UIKit's `hidesBottomBarWhenPushed`. Choose it for an app whose pushed screens pin their own actions to the bottom edge.
 
 `NativeNavCoordinator.navigate` is for what comes from outside any screen, such as a shortcut or a link. It can run before the shell attaches, so an app can open on a screen above a tab's root.
 
@@ -852,7 +918,7 @@ A project generated with `/init-project --tabs` already has both steps, and its 
 https://github.com/ribads/synapse-native-nav-kmp
 ```
 
-Select the `SynapseNativeNav` library product, with the dependency rule **Up to Next Minor Version** from `0.1.0`. Build with the Xcode 26 SDK or later. The package links into apps with a deployment target down to iOS 16; below iOS 26 `nativeShellViewController` returns null.
+Select the `SynapseNativeNav` library product, with the dependency rule **Up to Next Minor Version** from `0.2.0`. Build with the Xcode 26 SDK or later. The package links into apps with a deployment target down to iOS 16; below iOS 26 `nativeShellViewController` returns null.
 
 An app only has to link the package if it calls `nativeShellViewController` (or exports `ui-compose-presentation` into its framework). Bridge references that nothing reaches are dropped, by Kotlin/Native in Release and by Xcode's default dead stripping in Debug, so an app that turns `DEAD_CODE_STRIPPING` off must link the package too.
 

@@ -1,29 +1,41 @@
-# UIModifier & Enums Reference
+# UIModifier & Enums Reference (Schema v8)
 
 ## UIModifier
 
-All fields optional.
+All fields are optional.
+
+### Reuse
+
+| Field | Type | Description |
+|-------|------|-------------|
+| `styleRef` | `String?` | Name of a base `UIModifier` in `UIScreen.$styles`. Local properties override inherited ones during `UIScreen.expand()`. |
 
 ### Padding
 
 | Field | Type | Description |
 |-------|------|-------------|
-| `padding` | `Float?` | Uniform padding on all sides (dp) |
-| `paddingStart` | `Float?` | Start (LTR: left) padding (dp) |
-| `paddingEnd` | `Float?` | End (LTR: right) padding (dp) |
-| `paddingTop` | `Float?` | Top padding (dp) |
-| `paddingBottom` | `Float?` | Bottom padding (dp) |
+| `padding` | `Float?` | Uniform padding on all sides (dp, `>= 0`) |
+| `paddingHorizontal` | `Float?` | Start and end padding (dp, `>= 0`) |
+| `paddingVertical` | `Float?` | Top and bottom padding (dp, `>= 0`) |
+| `paddingStart` | `Float?` | Start (LTR: left) padding (dp, `>= 0`) |
+| `paddingEnd` | `Float?` | End (LTR: right) padding (dp, `>= 0`) |
+| `paddingTop` | `Float?` | Top padding (dp, `>= 0`) |
+| `paddingBottom` | `Float?` | Bottom padding (dp, `>= 0`) |
 
 ### Sizing
 
 | Field | Type | Description |
 |-------|------|-------------|
-| `width` | `UIDimension?` | Explicit width |
-| `height` | `UIDimension?` | Explicit height |
+| `width` | `UIDimension?` | Compact dimension: non-negative number (`48`), `"fill"`, or `"wrap"` |
+| `height` | `UIDimension?` | Compact dimension: non-negative number (`48`), `"fill"`, or `"wrap"` |
+| `minWidth` | `Float?` | Minimum width in dp (`>= 0`) |
+| `maxWidth` | `Float?` | Maximum width in dp (`>= 0`) |
+| `minHeight` | `Float?` | Minimum height in dp (`>= 0`) |
+| `maxHeight` | `Float?` | Maximum height in dp (`>= 0`) |
 | `fillMaxWidth` | `Boolean?` | Expand to fill available width |
 | `fillMaxHeight` | `Boolean?` | Expand to fill available height |
-| `weight` | `Float?` | Share of the free space along a `Row` or `Column`, as Compose's `weight`. Applies to a direct child of a `Row` or `Column` (a `Conditional` branch counts as its position); ignored elsewhere. Must be > 0. |
-| `aspectRatio` | `Float?` | Width-to-height ratio (e.g. 1.78 for 16:9) |
+| `weight` | `Float?` | Share of free space inside a `Row`, `Column`, or `Card(layout = Column)` (`> 0`; passes through `Conditional`) |
+| `aspectRatio` | `Float?` | Width-to-height ratio (`> 0`, e.g. `1.78` for 16:9) |
 
 ### Positioning
 
@@ -31,73 +43,73 @@ All fields optional.
 |-------|------|-------------|
 | `absoluteX` | `Float?` | X offset in dp |
 | `absoluteY` | `Float?` | Y offset in dp |
-| `relativeX` | `Float?` | X as fraction of parent width (0.0–1.0) |
-| `relativeY` | `Float?` | Y as fraction of parent height (0.0–1.0) |
-| `zIndex` | `Float?` | Stack drawing order (higher = on top) |
+| `relativeX` | `Float?` | X as fraction of parent width (`0.0..1.0`) |
+| `relativeY` | `Float?` | Y as fraction of parent height (`0.0..1.0`) |
+| `zIndex` | `Float?` | Stack drawing order (higher renders on top) |
 
 ### Appearance
 
 | Field | Type | Description |
 |-------|------|-------------|
-| `backgroundColor` | `String?` | Background color as hex (e.g. `"#FF0000"`) |
-| `gradient` | `UIGradient?` | Gradient background sized to the node (applied over backgroundColor) |
-| `cornerRadius` | `Float?` | Corner radius in dp; rounds the background and border and clips the content |
-| `borderWidth` | `Float?` | Border stroke width in dp |
-| `borderColor` | `String?` | Border color as hex |
+| `backgroundColor` | `String?` | Hex color (`#RRGGBB` or `#AARRGGBB`) |
+| `gradient` | `UIGradient?` | Gradient background sized to the node (applied over `backgroundColor`) |
+| `cornerRadius` | `Float?` | Corner radius in dp (`>= 0`); rounds background/border and clips content |
+| `borderWidth` | `Float?` | Border stroke width in dp (`>= 0`) |
+| `borderColor` | `String?` | Border hex color (`#RRGGBB` or `#AARRGGBB`) |
+| `opacity` | `Float?` | Alpha opacity (`0.0..1.0`) |
+| `elevation` | `Float?` | Shadow elevation in dp (`>= 0`) |
 
 ### Scroll
 
 | Field | Type | Description |
 |-------|------|-------------|
-| `verticalScroll` | `Boolean?` | Makes a `Column` scroll vertically; every other node type ignores it |
+| `verticalScroll` | `Boolean?` | Enables vertical scroll on `Column` (ignored on other nodes) |
+| `horizontalScroll` | `Boolean?` | Enables horizontal scroll on `Row` (ignored on other nodes) |
 
-### Interaction
+### Interaction & Accessibility
 
 | Field | Type | Description |
 |-------|------|-------------|
-| `clickActionId` | `String?` | Action fired when element is clicked; inside an `itemTemplate` the payload holds the row's record under `_itemContext`, elsewhere it is empty |
-
-### Values Compose cannot build
-
-A negative padding, a non-positive `aspectRatio` or `weight`, or a radial gradient without a positive `radius` is reported through `RenderDiagnostics.onNodeRenderError`; the node still draws, without its modifier (or without its weight).
+| `clickActionId` | `String?` | Action dispatched when element is tapped (carries `_itemContext` in rows) |
+| `clickActionArgs` | `Map<String, DataExpr>?` | Parameters resolved on tap and attached under `_actionArgs` |
+| `semantics` | `UISemantics?` | Accessibility overrides (`contentDescription`, `heading`, `role`, `liveRegion`, `mergeDescendants`) |
 
 ---
 
-## UIDimension (sealed, type-discriminated)
+## UIDimension (Compact Only)
+
+Always emit compact primitives in v8 JSON (NEVER emit `{"type": "fixed", "dp": N}`, `{"type": "fill"}`, or `{"type": "wrap"}`):
 
 | Variant | JSON | Description |
 |---------|------|-------------|
-| Fixed | `{ "type": "fixed", "dp": N }` | Exact size in dp |
-| Wrap | `{ "type": "wrap" }` | Wrap content |
-| Fill | `{ "type": "fill" }` | Fill available space |
+| Fixed | `48` (any number `>= 0`) | Exact size in dp |
+| Fill | `"fill"` | Fill available space |
+| Wrap | `"wrap"` | Wrap content |
 
----
-
-## UIGradient (sealed, type-discriminated)
-
-Laid out over the node it paints. One colour paints solid, no colours paint nothing, and `stops` apply only when there is one per colour.
-
-**Linear**: `colors` (List\<String\>), `stops` (List\<Float\>?), `angle` (Float degrees, default 0: left to right; 90: top to bottom). Runs through the node's centre, edge to edge.
 ```json
-{ "type": "linear", "colors": ["#FF0000", "#0000FF"], "angle": 90 }
-```
-
-**Radial**: `colors` (List\<String\>), `stops` (List\<Float\>?), `centerX` (Float, default 0.5), `centerY` (Float, default 0.5), `radius` (Float, default 0.5). Centre in fractions of the node's width and height; `radius` a fraction of its longer side, > 0.
-```json
-{ "type": "radial", "colors": ["#FFFFFF", "#000000"], "centerX": 0.5, "centerY": 0.5, "radius": 0.7 }
+{ "modifier": { "width": "fill", "height": 200, "paddingHorizontal": 16 } }
 ```
 
 ---
 
-## Enums
+## UIGradient (sealed, discriminator `"type"`)
 
-### UITypographyToken
+One color paints solid; empty `colors` paints nothing; `stops` apply when matching `colors.size`.
 
-`H1`, `H2`, `H3`, `H4`, `HeadingS`, `HeadingM`, `Button`, `Body`, `BodyM`, `BodyS`, `BodyXs`, `LabelS`, `LabelXs`
+- **Linear**: `colors: List<String>`, `stops: List<Float>?`, `angle: Float = 0` (`0` = left-to-right, `90` = top-to-bottom).
+  ```json
+  { "type": "linear", "colors": ["#FF0000", "#0000FF"], "angle": 90 }
+  ```
+- **Radial**: `colors: List<String>`, `stops: List<Float>?`, `centerX: Float = 0.5`, `centerY: Float = 0.5`, `radius: Float = 0.5` (`> 0`).
+  ```json
+  { "type": "radial", "colors": ["#FFFFFF", "#000000"], "centerX": 0.5, "centerY": 0.5, "radius": 0.7 }
+  ```
+
+---
+
+## Support Data Classes
 
 ### UITextFormat
-
-Data class for rich text decoration + semantic color intents.
 
 ```kotlin
 @Serializable
@@ -111,21 +123,77 @@ data class UITextFormat(
 )
 ```
 
-JSON examples:
-```json
-{ "textFormat": { "bold": true } }
-{ "textFormat": { "intent": "Error" } }
-{ "textFormat": { "bold": true, "italic": true, "intent": "Success" } }
-{ "textFormat": { "strikethrough": true, "intent": "Caution" } }
+### UIConditionalTextFormat
+
+```kotlin
+@Serializable
+data class UIConditionalTextFormat(
+    @SerialName("when") val whenCondition: DataExpr,
+    val format: UITextFormat,
+)
 ```
+
+### UIConfirmation
+
+```kotlin
+@Serializable
+data class UIConfirmation(
+    val title: String,
+    val message: String = "",
+    val confirmLabel: String = "Confirm",
+    val cancelLabel: String = "Cancel",
+    val destructive: Boolean = false,
+)
+```
+
+### UISemantics
+
+```kotlin
+@Serializable
+data class UISemantics(
+    val contentDescription: String? = null,
+    val heading: Boolean? = null,
+    val role: UISemanticRole? = null,
+    val liveRegion: Boolean? = null,
+    val mergeDescendants: Boolean? = null,
+)
+```
+
+---
+
+## Enums
 
 ### UITextIntent
 
-`Caution`, `Emphasis`, `Success`, `Error`
+`Warning`, `Emphasis`, `Success`, `Error` (**`Caution` was removed in v8 — always use `Warning`**)
+
+### UIButtonVariant
+
+`Primary`, `Outline`, `Ghost`
+
+### UIButtonSize
+
+`Default`, `Small`
+
+### UIButtonState
+
+`Enabled`, `Disabled`, `Loading`
+
+### UICardLayout
+
+`Column` (default — vertical full-width column), `Stack` (overlay stack)
+
+### UISemanticRole
+
+`Button`, `Checkbox`, `Switch`, `RadioButton`, `Tab`, `Image`
+
+### UITypographyToken
+
+`H1`, `H2`, `H3`, `H4`, `HeadingS`, `HeadingM`, `Button`, `Body`, `BodyM`, `BodyS`, `BodyXs`, `LabelS`, `LabelXs`
 
 ### UIIconContainer
 
-`Circle`, `Rounded`: the backing a named `Icon` glyph sits on. `Rounded` takes the corners the theme gives thumbnails.
+`Circle`, `Rounded`
 
 ### UIVisibility
 
@@ -134,8 +202,6 @@ JSON examples:
 ### UIArrangement
 
 `Start`, `End`, `Center`, `SpaceBetween`, `SpaceAround`, `SpaceEvenly`
-
-With the container's `spacing` set, `Space*` values share out what is left once neighbours are `spacing` apart.
 
 ### UIAlignment
 
@@ -147,4 +213,4 @@ With the container's `spacing` set, `Space*` values share out what is left once 
 
 ### UIContentScale
 
-`Fit` (default: the whole image inside the bounds), `Crop` (covers the bounds, cutting off the overhang)
+`Fit` (default), `Crop`

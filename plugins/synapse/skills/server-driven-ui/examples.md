@@ -1,226 +1,319 @@
-# JSON Examples
+# Schema v8 JSON Examples
 
-## Basic Layout
+Every example below conforms to Synapse Schema **v8** (`uiScreenJsonSchema()` and `UIScreen.validate()`).
+
+---
+
+## Basic Layout (Compact Dimensions, Unified `Button`, `Card` Column Default)
 
 ```json
 {
   "type": "Column",
+  "spacing": 12,
   "modifier": { "fillMaxWidth": true, "padding": 16 },
   "children": [
-    { "type": "Text", "content": "Transfer complete", "style": "HeadingM", "textFormat": { "intent": "Success" } },
-    { "type": "MoneyText", "amount": 249999, "currency": "GBP", "style": "H1" },
-    { "type": "Spacer", "modifier": { "height": { "type": "fixed", "dp": 24 } } },
-    { "type": "PrimaryButton", "title": "Done", "actionId": "dismiss" }
+    {
+      "type": "Card",
+      "spacing": 4,
+      "modifier": { "padding": 16 },
+      "children": [
+        { "type": "Icon", "icon": "check", "size": 20, "intent": "Success", "container": "Circle" },
+        { "type": "Text", "content": "Transfer complete", "style": "HeadingM", "textFormat": { "intent": "Success" } },
+        { "type": "MoneyText", "amount": 249999, "currency": "GBP", "style": "H1" }
+      ]
+    },
+    { "type": "Spacer", "modifier": { "height": 12 } },
+    { "type": "Button", "title": "Done", "variant": "Primary", "actionId": "dismiss" }
   ]
 }
 ```
 
 ---
 
-## TopNavBar
-
-Both actions have icons, so both render as icons and announce their labels. Had `Save` been label-only, the bar would show only `Save`, as text (see the TopNavBar rules in nodes-reference.md).
+## Full v8 App: `$components`, `$styles`, `$options`, `DataExpr`, `Lookup`, `Tray.bind`, `confirm`, `args`/`param`, `DataEffect.If`, `ShowToast`
 
 ```json
 {
-  "type": "Scaffold",
-  "topBar": {
-    "type": "TopNavBar",
-    "title": "Expenses",
-    "leadingIcon": { "type": "back", "actionId": "navigate_back" },
-    "trailingActions": [
-      { "iconUrl": "ic_filter.png", "label": "Filter", "actionId": "open_filter" },
-      { "iconUrl": "ic_save.png", "label": "Save", "actionId": "save_form" }
+  "requires": { "minSchemaVersion": 8 },
+  "startPage": "tasks",
+  "theme": { "brand": "#1B2A4A", "neutral": "Warm", "corners": "Soft" },
+  "$styles": {
+    "page": { "fillMaxWidth": true, "paddingHorizontal": 16, "paddingVertical": 12 },
+    "card": { "padding": 16 }
+  },
+  "$options": {
+    "priorities": [
+      { "key": "low", "label": "Low" },
+      { "key": "normal", "label": "Normal" },
+      { "key": "high", "label": "High" }
+    ],
+    "tags": [
+      { "key": "work", "label": "Work" },
+      { "key": "personal", "label": "Personal" },
+      { "key": "urgent", "label": "Urgent" }
     ]
   },
-  "content": [
-    { "type": "Text", "content": "Screen body" }
-  ]
-}
-```
-
----
-
-## Charts
-
-### Bar Chart
-
-```json
-{
-  "type": "BarChart",
-  "title": "Monthly Revenue",
-  "modifier": { "fillMaxWidth": true, "padding": 16 },
-  "series": [
-    {
-      "label": "2024",
-      "color": "#4CAF50",
-      "entries": [
-        { "value": 120, "label": "Jan" },
-        { "value": 180, "label": "Feb" },
-        { "value": 95, "label": "Mar" }
-      ]
-    }
-  ],
-  "showValues": true
-}
-```
-
-### Pie Chart
-
-```json
-{
-  "type": "PieChart",
-  "title": "Allocation",
-  "slices": [
-    { "value": 40, "label": "Stocks", "color": "#2196F3" },
-    { "value": 35, "label": "Bonds", "color": "#4CAF50" },
-    { "value": 25, "label": "Cash", "color": "#FF9800" }
-  ],
-  "donutFraction": 0.5
-}
-```
-
----
-
-## Conditional
-
-A `Conditional` draws no layout of its own, so its branch takes its place in the parent: a `weight` on the branch works when the `Conditional` sits directly in a `Row` or `Column`.
-
-```json
-{
-  "type": "Conditional",
-  "conditionKey": "has_notes",
-  "thenNode": {
-    "type": "LazyColumn",
-    "dataSource": "notes",
-    "itemTemplate": {
-      "type": "Card",
-      "children": [
-        { "type": "Text", "content": "{{item.title}}", "style": "HeadingS" }
-      ]
+  "$components": {
+    "KpiTile": {
+      "params": { "highlight": false },
+      "root": {
+        "type": "Card",
+        "spacing": 4,
+        "modifier": { "styleRef": "card", "weight": 1 },
+        "children": [
+          { "type": "Text", "content": "{{$props.label}}", "style": "LabelS" },
+          {
+            "type": "Text",
+            "content": "{{$props.value}}",
+            "style": "H2",
+            "textFormat": { "intent": "Emphasis" },
+            "conditionalFormats": [
+              { "when": "{{$props.highlight}}", "format": { "intent": "Warning", "bold": true } }
+            ]
+          },
+          { "type": "Slot" }
+        ]
+      }
     }
   },
-  "elseNode": {
-    "type": "EmptyState",
-    "title": "No notes yet",
-    "subtitle": "Tap the button below to add one",
-    "actionLabel": "Add Note",
-    "actionId": "renderer:navigate:add_note"
-  }
-}
-```
-
----
-
-## Data Layer: Full Note-Taking App
-
-A multi-page app with reactive collections, computed fields, mutations, and conditional UI:
-
-```json
-{
-  "startPage": "notes_list",
   "data": {
     "fields": {
-      "new_note_title": { "type": "string" },
-      "new_note_body": { "type": "string" },
-      "total_notes": { "type": "long", "computed": { "type": "count", "collection": "notes" } }
+      "search": { "type": "string", "default": "", "persist": false },
+      "show_completed": { "type": "boolean", "default": false, "persist": false },
+      "sheet_open": { "type": "boolean", "default": false, "persist": false },
+      "draft_title": { "type": "string", "default": "", "persist": false },
+      "draft_priority": { "type": "string", "default": "normal", "persist": false },
+      "draft_category": { "type": "string", "default": "eng", "persist": false },
+      "draft_tags": { "type": "stringList", "default": [], "persist": false },
+      "open_count": {
+        "type": "long",
+        "computed": {
+          "type": "count",
+          "collection": "tasks",
+          "where": { "type": "eq", "left": { "type": "item", "path": "done" }, "right": false }
+        }
+      },
+      "urgent_count": {
+        "type": "long",
+        "computed": {
+          "type": "count",
+          "collection": "tasks",
+          "where": {
+            "type": "and",
+            "operands": [
+              { "type": "eq", "left": { "type": "item", "path": "done" }, "right": false },
+              { "type": "contains", "text": { "type": "item", "path": "tags" }, "needle": "urgent" }
+            ]
+          }
+        }
+      }
     },
     "collections": {
-      "notes": {
-        "schema": { "id": "string", "title": "string", "body": "string", "createdAt": "long" },
-        "orderBy": { "field": "createdAt", "direction": "desc" }
+      "categories": {
+        "schema": { "id": "string", "name": "string" },
+        "initialData": [
+          { "id": "eng", "name": "Engineering" },
+          { "id": "ops", "name": "Operations" }
+        ]
+      },
+      "tasks": {
+        "schema": {
+          "id": "long",
+          "title": "string",
+          "priority": "string",
+          "category_id": "string",
+          "tags": "stringList",
+          "done": "boolean",
+          "created_at": "long"
+        },
+        "orderBy": [
+          { "field": "done", "direction": "asc" },
+          { "field": "created_at", "direction": "desc" }
+        ],
+        "computed": {
+          "category_name": {
+            "type": "lookup",
+            "collection": "categories",
+            "field": "name",
+            "match": { "column": "id", "on": "category_id" }
+          }
+        },
+        "initialData": [
+          { "id": 1, "title": "Publish schema v8 docs", "priority": "high", "category_id": "eng", "tags": ["work", "urgent"], "done": false, "created_at": 1730000000000 }
+        ]
       }
     },
     "mutations": {
-      "save_note": {
+      "open_sheet": {
+        "type": "trigger",
+        "then": [{ "type": "setField", "field": "sheet_open", "value": true }]
+      },
+      "add_task": {
         "type": "insert",
-        "collection": "notes",
+        "collection": "tasks",
         "record": {
-          "title": { "type": "fieldRef", "name": "new_note_title" },
-          "body": { "type": "fieldRef", "name": "new_note_body" },
-          "createdAt": { "type": "timestamp" }
+          "title": { "type": "field", "name": "draft_title" },
+          "priority": { "type": "field", "name": "draft_priority" },
+          "category_id": { "type": "field", "name": "draft_category" },
+          "tags": { "type": "field", "name": "draft_tags" },
+          "done": false,
+          "created_at": { "type": "now" }
         },
         "then": [
-          { "type": "clearFields", "fields": ["new_note_title", "new_note_body"] },
-          { "type": "navigate", "page": "notes_list" }
+          { "type": "clearFields", "fields": ["draft_title", "draft_priority", "draft_tags"] },
+          { "type": "setField", "field": "sheet_open", "value": false },
+          {
+            "type": "if",
+            "condition": { "type": "notEmpty", "value": { "type": "insertedId" } },
+            "then": [{ "type": "showToast", "message": "Task added", "intent": "Success" }]
+          }
         ]
       },
-      "delete_note": {
-        "type": "delete",
-        "collection": "notes",
-        "id": { "type": "itemRef", "path": "id" }
+      "set_priority": {
+        "type": "update",
+        "collection": "tasks",
+        "id": { "type": "item", "path": "id" },
+        "values": { "priority": { "type": "param", "name": "priority" } },
+        "then": [{ "type": "showToast", "message": "Priority updated" }]
+      },
+      "clear_completed": {
+        "type": "deleteWhere",
+        "collection": "tasks",
+        "where": { "type": "eq", "left": { "type": "item", "path": "done" }, "right": true },
+        "confirm": {
+          "title": "Clear completed tasks?",
+          "message": "Completed items will be removed permanently.",
+          "confirmLabel": "Clear",
+          "destructive": true
+        },
+        "then": [{ "type": "showToast", "message": "Completed tasks cleared", "intent": "Success" }]
       }
-    },
-    "conditions": {
-      "can_save": {
-        "type": "and",
-        "operands": [
-          { "type": "fieldNotEmpty", "field": "new_note_title" },
-          { "type": "fieldNotEmpty", "field": "new_note_body" }
-        ]
-      },
-      "has_notes": { "type": "collectionNotEmpty", "collection": "notes" }
     }
   },
   "pages": [
     {
-      "id": "notes_list",
+      "id": "tasks",
       "root": {
-        "type": "Column",
+        "type": "Scaffold",
+        "topBar": {
+          "type": "TopNavBar",
+          "title": "Tasks ({{open_count}})",
+          "trailingActions": [
+            { "icon": "delete", "label": "Clear completed", "actionId": "mutation:clear_completed" }
+          ]
+        },
+        "fab": {
+          "type": "Button",
+          "title": "New task",
+          "icon": "add",
+          "actionId": "mutation:open_sheet"
+        },
         "children": [
           {
-            "type": "Conditional",
-            "conditionKey": "has_notes",
-            "thenNode": {
-              "type": "LazyColumn",
-              "modifier": { "weight": 1 },
-              "dataSource": "notes",
-              "itemTemplate": {
-                "type": "Card",
-                "actionId": "mutation:delete_note",
+            "type": "Column",
+            "spacing": 12,
+            "modifier": { "styleRef": "page", "fillMaxHeight": true },
+            "children": [
+              {
+                "type": "Row",
+                "spacing": 8,
                 "children": [
+                  { "type": "Use", "component": "KpiTile", "props": { "label": "Open", "value": "{{open_count}}" } },
                   {
-                    "type": "Column",
+                    "type": "Use",
+                    "component": "KpiTile",
+                    "props": {
+                      "label": "Urgent",
+                      "value": "{{urgent_count}}",
+                      "highlight": { "type": "gt", "left": { "type": "field", "name": "urgent_count" }, "right": 0 }
+                    },
                     "children": [
-                      { "type": "Text", "content": "{{item.title}}", "style": "HeadingS" },
-                      { "type": "Text", "content": "{{item.body}}", "style": "BodyS" }
+                      { "type": "Text", "content": "Needs attention", "style": "BodyXs", "when": { "type": "gt", "left": { "type": "field", "name": "urgent_count" }, "right": 0 } }
                     ]
                   }
                 ]
+              },
+              { "type": "SearchBar", "placeholder": "Search tasks...", "bind": "search" },
+              { "type": "Switch", "label": "Show completed", "bind": "show_completed" },
+              {
+                "type": "LazyColumn",
+                "spacing": 8,
+                "modifier": { "weight": 1 },
+                "dataSource": "tasks",
+                "searchKey": "search",
+                "searchFields": ["title", "category_name"],
+                "filter": {
+                  "type": "or",
+                  "operands": [
+                    { "type": "field", "name": "show_completed" },
+                    { "type": "eq", "left": { "type": "item", "path": "done" }, "right": false }
+                  ]
+                },
+                "itemTemplate": {
+                  "type": "Card",
+                  "spacing": 6,
+                  "modifier": { "styleRef": "card" },
+                  "children": [
+                    {
+                      "type": "ListItem",
+                      "overline": "{{item.category_name | default:General}}",
+                      "title": "{{item.title}}",
+                      "subtitle": "Tags: {{item.tags | default:None}}",
+                      "check": "item.done"
+                    },
+                    {
+                      "type": "Row",
+                      "horizontalArrangement": "SpaceBetween",
+                      "verticalAlignment": "Center",
+                      "children": [
+                        {
+                          "type": "Text",
+                          "content": "{{item.priority | uppercase}}",
+                          "style": "LabelS",
+                          "conditionalFormats": [
+                            { "when": { "type": "eq", "left": { "type": "item", "path": "priority" }, "right": "high" }, "format": { "intent": "Error", "bold": true } },
+                            { "when": { "type": "eq", "left": { "type": "item", "path": "priority" }, "right": "normal" }, "format": { "intent": "Warning" } }
+                          ]
+                        },
+                        {
+                          "type": "Button",
+                          "title": "Mark High",
+                          "variant": "Ghost",
+                          "size": "Small",
+                          "when": { "type": "neq", "left": { "type": "item", "path": "priority" }, "right": "high" },
+                          "actionId": "mutation:set_priority",
+                          "actionArgs": { "priority": "high" }
+                        }
+                      ]
+                    }
+                  ]
+                }
+              },
+              {
+                "type": "EmptyState",
+                "when": { "type": "eq", "left": { "type": "count", "collection": "tasks" }, "right": 0 },
+                "icon": "checklist",
+                "title": "No tasks yet",
+                "subtitle": "Tap New task to get started"
+              },
+              {
+                "type": "Tray",
+                "bind": "sheet_open",
+                "stickyBottom": {
+                  "type": "Button",
+                  "title": "Save task",
+                  "actionId": "mutation:add_task",
+                  "enabledWhen": { "type": "notEmpty", "value": { "type": "field", "name": "draft_title" } },
+                  "modifier": { "fillMaxWidth": true, "padding": 16 }
+                },
+                "children": [
+                  { "type": "Text", "content": "New task", "style": "HeadingM" },
+                  { "type": "TextField", "label": "Title", "placeholder": "What needs doing?", "bind": "draft_title" },
+                  { "type": "DropdownField", "label": "Priority", "optionsRef": "priorities", "bind": "draft_priority" },
+                  { "type": "ChipGroup", "optionsRef": "tags", "multiSelect": true, "bind": "draft_tags" }
+                ]
               }
-            },
-            "elseNode": {
-              "type": "EmptyState",
-              "title": "No notes yet",
-              "subtitle": "Tap below to add your first note"
-            }
-          },
-          {
-            "type": "PrimaryButton",
-            "title": "Add Note",
-            "actionId": "renderer:navigate:add_note"
-          }
-        ]
-      }
-    },
-    {
-      "id": "add_note",
-      "root": {
-        "type": "Column",
-        "modifier": { "padding": 16 },
-        "children": [
-          { "type": "TextField", "label": "Title", "bind": "new_note_title" },
-          { "type": "TextArea", "label": "Body", "bind": "new_note_body" },
-          {
-            "type": "PrimaryButton",
-            "title": "Save",
-            "actionId": "mutation:save_note",
-            "stateCondition": "can_save"
-          },
-          {
-            "type": "OutlineButton",
-            "title": "Cancel",
-            "actionId": "renderer:back"
+            ]
           }
         ]
       }
@@ -231,141 +324,188 @@ A multi-page app with reactive collections, computed fields, mutations, and cond
 
 ---
 
-## Operations: Load on Appear, Submit with Loading and Failure
-
-The list page loads through `OnAppear`; the form page submits with a loading button and shows copy chosen from the failure code. The host binds `list_tasks` and `add_task` through its `OperationHandler`.
+## Operations: `OnAppear`, `Skeleton` Loading, `Button.enabledWhen`/`loadingWhen`, Failure Handling
 
 ```json
 {
-  "requires": { "minSchemaVersion": 2 },
+  "requires": { "minSchemaVersion": 8 },
+  "startPage": "orders",
   "data": {
     "fields": {
-      "loading_tasks": { "type": "boolean" },
-      "new_task_title": { "type": "string" },
-      "saving": { "type": "boolean" },
-      "save_error": { "type": "string" }
+      "loading_orders": { "type": "boolean", "default": false, "persist": false },
+      "new_title": { "type": "string", "default": "", "persist": false },
+      "saving": { "type": "boolean", "default": false, "persist": false },
+      "save_error": { "type": "string", "default": "", "persist": false }
     },
-    "collections": { "tasks": { "schema": { "id": "string", "title": "string" } } },
-    "conditions": {
-      "is_loading": { "type": "isTrue", "field": "loading_tasks" },
-      "is_saving": { "type": "isTrue", "field": "saving" },
-      "can_save": { "type": "fieldNotEmpty", "field": "new_task_title" },
-      "save_failed_offline": { "type": "equals", "field": "save_error", "value": "offline" }
+    "collections": {
+      "orders": { "schema": { "id": "string", "title": "string" } }
     },
     "operations": {
-      "list_tasks": {
-        "pendingField": "loading_tasks",
-        "result": { "type": "replaceCollection", "collection": "tasks" }
+      "list_orders": {
+        "pendingField": "loading_orders",
+        "result": { "type": "replaceCollection", "collection": "orders" }
       },
-      "add_task": {
-        "input": { "title": { "type": "fieldRef", "name": "new_task_title" } },
+      "create_order": {
+        "input": { "title": { "type": "field", "name": "new_title" } },
         "pendingField": "saving",
         "failureField": "save_error",
-        "result": { "type": "replaceCollection", "collection": "tasks" },
-        "onSuccess": [ { "type": "clearFields", "fields": ["new_task_title"] }, { "type": "back" } ]
+        "result": { "type": "replaceCollection", "collection": "orders" },
+        "onSuccess": [
+          { "type": "clearFields", "fields": ["new_title"] },
+          { "type": "showToast", "message": "Order created", "intent": "Success" },
+          { "type": "back" }
+        ]
       }
     }
   },
   "pages": [
-    { "id": "tasks", "root": { "type": "Column", "children": [
-      { "type": "OnAppear", "actionIds": ["operation:list_tasks"] },
-      { "type": "Conditional", "conditionKey": "is_loading",
-        "thenNode": { "type": "Text", "content": "Loading tasks…" },
-        "elseNode": { "type": "LazyColumn", "dataSource": "tasks",
-          "itemTemplate": { "type": "Text", "content": "{{item.title}}" } } },
-      { "type": "PrimaryButton", "title": "Add task", "actionId": "renderer:navigate:add_task" }
-    ] } },
-    { "id": "add_task", "root": { "type": "Column", "children": [
-      { "type": "TextField", "label": "Title", "bind": "new_task_title" },
-      { "type": "PrimaryButton", "title": "Save", "actionId": "operation:add_task",
-        "stateCondition": "can_save", "loadingCondition": "is_saving" },
-      { "type": "Conditional", "conditionKey": "save_failed_offline",
-        "thenNode": { "type": "Text", "content": "You're offline. Try again." } }
-    ] } }
+    {
+      "id": "orders",
+      "root": {
+        "type": "Column",
+        "spacing": 12,
+        "modifier": { "padding": 16, "fillMaxHeight": true },
+        "children": [
+          { "type": "OnAppear", "actionIds": ["operation:list_orders"] },
+          {
+            "type": "Column",
+            "spacing": 8,
+            "when": { "type": "field", "name": "loading_orders" },
+            "children": [
+              { "type": "Skeleton", "modifier": { "height": 56 } },
+              { "type": "Skeleton", "modifier": { "height": 56 } }
+            ]
+          },
+          {
+            "type": "LazyColumn",
+            "spacing": 8,
+            "modifier": { "weight": 1 },
+            "when": { "type": "not", "operand": { "type": "field", "name": "loading_orders" } },
+            "dataSource": "orders",
+            "itemTemplate": { "type": "ListItem", "title": "{{item.title}}" }
+          },
+          { "type": "Button", "title": "Add order", "icon": "add", "actionId": "renderer:navigate:add_order" }
+        ]
+      }
+    },
+    {
+      "id": "add_order",
+      "root": {
+        "type": "Column",
+        "spacing": 12,
+        "modifier": { "padding": 16 },
+        "children": [
+          { "type": "TextField", "label": "Title", "bind": "new_title" },
+          {
+            "type": "Button",
+            "title": "Save",
+            "actionId": "operation:create_order",
+            "enabledWhen": { "type": "notEmpty", "value": { "type": "field", "name": "new_title" } },
+            "loadingWhen": { "type": "field", "name": "saving" }
+          },
+          {
+            "type": "Text",
+            "when": { "type": "eq", "left": { "type": "field", "name": "save_error" }, "right": "offline" },
+            "content": "You're offline. Try again.",
+            "textFormat": { "intent": "Error" }
+          }
+        ]
+      }
+    }
   ]
 }
-```
-
-Host side, with `renderedEntries`:
-
-```kotlin
-renderedEntry(
-    baseRoute = "tasks",
-    schemaStore = InMemorySchemaStore().apply { load(screen) },
-    actionHandler = handler,
-    navigationDispatcher = dispatcher,
-    config = RenderedPageConfig(dataSchema = screen.data, operationHandler = tasksOperationHandler),
-)
 ```
 
 ---
 
 ## Gateway Operation Handler
 
-One handler that forwards every operation to your backend, so new operations ship without an app release. It lives in the feature's `ui` module and goes through a use case, so the request goes through the app's single `HttpClient` (`/synapse:network`) with its base URL and auth, and failures are classified in the repository like any other call (`/synapse:data-boundaries`). The domain sees the payload as opaque JSON text; parsing the returned records is a UI-layer concern, like `parseUIScreen`.
+One handler in `features/<name>/ui` that forwards operations to your backend via a use case (`/synapse:network`, `/synapse:data-boundaries`):
 
 ```kotlin
-// features/<name>/ui
 internal class GatewayOperationHandler(
-    private val runOperation: RunSduiOperationUseCase,   // POST sdui/operations/{name} with the JSON body
+    private val runOperation: RunSduiOperationUseCase,
 ) : OperationHandler {
 
     override suspend fun execute(name: String, input: ActionPayload): OperationOutcome =
         when (val result = runOperation.execute(name, input.toJsonObject().toString())) {
             is SduiOperationResult.Success -> OperationOutcome.Success(result.recordsJson.toRecords())
-            is SduiOperationResult.Failure -> OperationOutcome.Failure(result.code)   // "offline", "unauthorized", or a server code
+            is SduiOperationResult.Failure -> OperationOutcome.Failure(result.code)
         }
 
     private fun String.toRecords(): List<DataRecord> =
-        Json.decodeFromString<List<Map<String, JsonPrimitive>>>(this)
+        Json.decodeFromString<List<Map<String, JsonElement>>>(this)
 }
 ```
 
-Keep native bindings for operations that are not HTTP calls (purchase, restore, share) by matching their names before falling through to the gateway, and list those names in `RendererCapabilities(operations = …)`.
+Keep native bindings (purchase, restore, share) matched before falling through to the gateway, and list native operation names in `RendererCapabilities(operations = ...)`.
 
-## Tabs, Sections and Row Checkboxes: a Packing List
+---
 
-The tab bar comes from `navigation.tabs`, not from a node; each tab keeps its own stack of pages. The checkbox in each row sets `packed` on that row's record, so no mutation is needed, and `requires` asks for the schema version these need.
+## Tabs, `Scaffold.children`, `Section` & Row Checkboxes
 
 ```json
 {
-  "requires": { "minSchemaVersion": 3 },
+  "requires": { "minSchemaVersion": 8 },
   "theme": { "brand": "#1B2A4A", "neutral": "Warm" },
-  "navigation": { "tabs": [
-    { "page": "trip", "label": "Trip", "icon": "map" },
-    { "page": "packing", "label": "Packing", "icon": "luggage" }
-  ] },
+  "navigation": {
+    "tabs": [
+      { "page": "trip", "label": "Trip", "icon": "map" },
+      { "page": "packing", "label": "Packing", "icon": "luggage" }
+    ]
+  },
   "data": {
     "collections": {
       "packing": {
         "schema": { "name": "string", "packed": "boolean" },
-        "initialData": [ { "name": "Passports", "packed": false }, { "name": "Umbrella", "packed": true } ]
+        "initialData": [
+          { "name": "Passports", "packed": false },
+          { "name": "Umbrella", "packed": true }
+        ]
       }
     }
   },
   "pages": [
-    { "id": "trip", "root": { "type": "Text", "content": "Paris and Lyon", "style": "H1" } },
+    {
+      "id": "trip",
+      "root": {
+        "type": "Column",
+        "modifier": { "padding": 16 },
+        "children": [
+          { "type": "Text", "content": "Paris and Lyon", "style": "H1" }
+        ]
+      }
+    },
     {
       "id": "packing",
       "root": {
         "type": "Scaffold",
         "topBar": { "type": "TopNavBar", "title": "Packing" },
-        "content": [ {
-          "type": "Column",
-          "modifier": { "verticalScroll": true, "paddingStart": 16, "paddingEnd": 16 },
-          "children": [
-            {
-              "type": "Section", "title": "To pack", "grouped": true, "dataSource": "packing",
-              "filter": { "type": "isFalse", "field": "packed" }, "emptyText": "All packed",
-              "itemTemplate": { "type": "ListItem", "title": "{{item.name}}", "check": "item.packed" }
-            },
-            {
-              "type": "Section", "title": "Packed", "grouped": true, "dataSource": "packing",
-              "filter": { "type": "isTrue", "field": "packed" },
-              "itemTemplate": { "type": "ListItem", "title": "{{item.name}}", "check": "item.packed" }
-            }
-          ]
-        } ]
+        "children": [
+          {
+            "type": "Column",
+            "modifier": { "verticalScroll": true, "paddingHorizontal": 16 },
+            "children": [
+              {
+                "type": "Section",
+                "title": "To pack",
+                "grouped": true,
+                "dataSource": "packing",
+                "filter": { "type": "eq", "left": { "type": "item", "path": "packed" }, "right": false },
+                "emptyText": "All packed",
+                "itemTemplate": { "type": "ListItem", "title": "{{item.name}}", "check": "item.packed" }
+              },
+              {
+                "type": "Section",
+                "title": "Packed",
+                "grouped": true,
+                "dataSource": "packing",
+                "filter": { "type": "eq", "left": { "type": "item", "path": "packed" }, "right": true },
+                "itemTemplate": { "type": "ListItem", "title": "{{item.name}}", "check": "item.packed" }
+              }
+            ]
+          }
+        ]
       }
     }
   ]

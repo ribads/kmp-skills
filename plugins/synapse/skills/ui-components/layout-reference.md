@@ -225,6 +225,7 @@ sealed class TrailingActionModel {
         override val id: String,
         val icon: Image,                       // its contentDescription is the action's only label
         override val enabled: Boolean = true,
+        val badged: Boolean = false,           // renders a badge dot on the icon's top-trailing corner
     ) : TrailingActionModel()
 
     @Immutable
@@ -233,6 +234,14 @@ sealed class TrailingActionModel {
         val clause: Clause,
         override val enabled: Boolean = true,
     ) : TrailingActionModel()
+
+    @Immutable
+    data class Loading(
+        override val id: String,
+        val label: Clause? = null,             // announced as contentDescription
+    ) : TrailingActionModel() {
+        override val enabled: Boolean = false
+    }
 }
 ```
 
@@ -256,19 +265,23 @@ A screen's navigation chrome, rendered by whichever navigation shell is active. 
 // package com.ribads.synapse.ui.component.navchrome
 @Composable fun NavChrome(
     chrome: ScreenChrome,
-    modifier: Modifier = Modifier,            // applied to the Compose top bar; unused while the native bar renders the chrome
-    onLeadingClick: (() -> Unit)? = null,     // handles the leading affordance; required for ChromeLeading.Close
-    onAction: (id: String) -> Unit = {},      // receives chosen action/menu-item ids
+    modifier: Modifier = Modifier,                       // applied to the Compose top bar; unused while the native bar renders the chrome
+    onLeadingClick: (() -> Unit)? = null,                // handles the leading affordance; required for Close and GuardedBack
+    onAction: (id: String) -> Unit = {},                 // receives chosen action/menu-item ids
+    onSegmentSelected: ((index: Int) -> Unit)? = null,   // receives chosen ScreenChrome.segments index
+    onSearchQueryChanged: ((query: String) -> Unit)? = null,
+    onSearchSubmitted: (() -> Unit)? = null,
+    onSearchActiveChanged: ((active: Boolean) -> Unit)? = null,
 )
 ```
 
-`ScreenChrome`, `ChromeAction` (`Button`/`Menu`), `ChromeMenuItem`, `ChromeIcon` (`Drawable`/`SfSymbol`), `ChromeLeading`, `ChromeRole` and `ChromeTitleDisplay` come from `ui:chrome` (`com.ribads.synapse.ui.chrome`), which `ui:component` exposes as an `api` dependency. Full signatures are in the `/synapse:navigation` skill. Build chrome models outside composables.
+`ScreenChrome`, `ChromeAction` (`Button`/`Loading`/`Menu`), `ChromeMenuItem`, `ChromeIcon` (`Drawable`/`SfSymbol`), `ChromeLeading`, `ChromeRole`, `ChromeSegments`, `ChromeSearch`, and `ChromeTitleDisplay` come from `ui:chrome` (`com.ribads.synapse.ui.chrome`), which `ui:component` exposes as an `api` dependency. Full signatures are in the `/synapse:navigation` skill. Build chrome models outside composables.
 
 `NavChrome` is the bar of a screen: declare at most one per screen. A header inside a sheet or dialog renders as a `TopNavBar` on every shell, because an overlay never takes the native bar; use `leading = ChromeLeading.Close` with `onLeadingClick` for its close button.
 
-The leading affordance: the Compose top bar shows it only when `onLeadingClick` is non-null (a tab root omits the handler). A native shell draws and handles `ChromeLeading.Back` itself and never calls `onLeadingClick` for it. A system bar with no navigation stack behind it (`NativeChromeSink.handlesBack == false`, as [`SystemNavigationBar`](#systemnavigationbar) is used) follows the Compose rule: it shows Back only when `onLeadingClick` is non-null and reports the tap. `leading = null` removes the affordance on every shell, the native back button included.
+The leading affordance: the Compose top bar shows it only when `onLeadingClick` is non-null (a tab root omits the handler). A native shell draws and handles `ChromeLeading.Back` itself and never calls `onLeadingClick` for it. `ChromeLeading.Close` and `ChromeLeading.GuardedBack` require `onLeadingClick` and report taps on every shell (`GuardedBack` also suppresses native iOS swipe-back). A system bar with no navigation stack behind it (`NativeChromeSink.handlesBack == false`, as [`SystemNavigationBar`](#systemnavigationbar) is used) follows the Compose rule: it shows Back only when `onLeadingClick` is non-null and reports the tap. `leading = null` removes the affordance on every shell, the native back button included.
 
-Compose top bar rendering rules: actions render in declaration order, text and icon actions in any mix (`TopNavBarTrailingContentModel.Actions`); an icon action's `title` becomes its content description; a text action takes its role's intent (`Confirm` = emphasis, `Destructive` = error); a disabled action draws at `0.38` alpha and ignores taps; `Menu` actions open an anchored `DropdownMenu` at the bar's trailing edge; `subtitle` and `titleDisplay` are native-only and ignored.
+Compose top bar rendering rules: actions render in declaration order, text, icon (with optional badge dot), and loading spinner actions in any mix (`TopNavBarTrailingContentModel.Actions`); an icon action's `title` becomes its content description; a text action takes its role's intent (`Confirm` = emphasis, `Destructive` = error); a disabled action draws at `0.38` alpha and ignores taps; `Menu` actions open an anchored `DropdownMenu` at the bar's trailing edge; `segments` renders a `TabLayout` strip below the bar; `search` renders a search `TextField` below the bar (and also falls back to Compose under a native sink whose `supportsSearch` is false); `subtitle` and `titleDisplay` are native-only and ignored.
 
 ## SystemNavigationBar
 
@@ -287,7 +300,7 @@ One screen's `ScreenChrome` on the platform's own navigation bar, which is Liqui
 
 Where `systemNavigationBarInsets()` is null the bar draws nothing, so render `NavChrome` there. The bar has no stack behind it: it draws `ChromeLeading.Back` and `Close` as declared and reports `ChromeEvent.LeadingClicked` for both, so the host decides what leaving means. To have screens declare into it with `NavChrome`, provide a `NativeChromeSink` whose `handlesBack` is false through `LocalNativeChromeSink`, and the insets through `LocalNativeChromeInsets`, around each screen; `ChromeDeclarations` from `ui:chrome` hands out such a sink per screen.
 
-The title is always inline, and `subtitle` shows beneath it. A `Confirm` action is prominent in the theme's accent colour and sits at the trailing edge, a `Destructive` one takes the error colour, and a `Menu` opens a system menu. An icon uses its `sfSymbol` when it has one, otherwise its drawable. Place the bar at the top edge, beneath the status bar. It is a native view drawn above all Compose content on its window except sheets and dialogs, so leave it out while something should cover it.
+The title is always inline, and `subtitle` shows beneath it (unless `segments` occupies the center `titleView` as a `UISegmentedControl`). A `Confirm` action (including `ChromeAction.Loading(role = ChromeRole.Confirm)`) sits at the trailing edge, a `Destructive` one takes the error colour, badged icon buttons render a badge dot, `Loading` renders a `UIActivityIndicatorView`, and a `Menu` opens a system menu. An icon uses its `sfSymbol` when it has one, otherwise its drawable. Standalone `UINavigationBar` does not host `ScreenChrome.search` (`supportsSearch = false`), so screens declaring `search` render Compose chrome instead. Place the bar at the top edge, beneath the status bar. It is a native view drawn above all Compose content on its window except sheets and dialogs, so leave it out while something should cover it.
 
 ## rememberPlatformNavBars
 
