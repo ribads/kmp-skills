@@ -64,6 +64,8 @@ val LocalToastController: ProvidableCompositionLocal<ToastController>
 object Toast {
     val current: ToastController
         @Composable get
+    val currentOrNull: ToastController?
+        @Composable get
 }
 ```
 

@@ -385,7 +385,10 @@ renderedEntry(
 )
 ```
 
-- **Screen tabs (`navigation.tabs`)**: Top-level tab bar rendered by `ScreenNavigationHost` (Compose `BottomNavigationBar`, iOS 26+ Liquid Glass system bars, or SwiftUI `TabView`), with an independent back stack per tab.
+- **Screen tabs (`navigation.tabs`)**: Top-level tab bar rendered by `ScreenNavigationHost` (Compose `BottomNavigationBar` on Android/web/iOS < 26, native UIKit `UINavigationController` / `UITabBarController` stacks on iOS 26+ when `systemBars = true`, or SwiftUI `TabView`), with an independent back stack per tab.
+- **`ScreenNavigationHost` parameters**: `systemBars: Boolean = true` enables native iOS 26 Liquid Glass bars and interactive rounded-corner card swipe transitions (hosted beneath Compose overlays so host surfaces draw cleanly on top); `interceptSystemBack: Boolean = true` detaches an embedded host (such as a framed preview with `systemBars = false`) from the enclosing window's back dispatcher when set to `false`.
+- **Native `TopNavBar` back elevation**: Under a stack-managed shell (`handlesBack = true`), a pushed page's `Back(actionId = "renderer:back")` elevates to `ChromeLeading.Back` (native `<` button and swipe-back), while root `Back` or any custom `Back(actionId)` elevates to `ChromeLeading.GuardedBack` (disabling blind swipe-back and dispatching the document's action).
+- **`ScreenNavigator` / `ScreenNavigationState` reconciliation**: `reconcileVisibleStack(remainingKeys)` and `reconcileTabStack(tabIndex, remainingKeys)` reconcile user-initiated native pops by matching entry key prefixes.
 - **Built-in prefixes**: `renderer:navigate:<pageId>`, `renderer:back`, `mutation:<name>`, `operation:<name>`, `renderer:setItemField:<field>`.
 
 ---

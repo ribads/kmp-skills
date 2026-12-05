@@ -379,6 +379,7 @@ fun WithImagePainter(
 )
 
 object ImagePainterFactory {
+    val current: AsyncImagePainterFactory                 // @Composable; active factory in the current composition
     val Default: AsyncImagePainterFactory                 // what Image and Icon use when nothing overrides it; failures report nothing
     /** Default, also handing each failed load's model and cause to onError. Create once and keep it. */
     fun reportingFailures(onError: (model: String, cause: Throwable) -> Unit): AsyncImagePainterFactory
